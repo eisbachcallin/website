@@ -34,20 +34,20 @@ function Artist({
 }) {
   const resident = findResident(name)
   const nameClass = clsx(
-    'font-condensed font-bold leading-[0.95] tracking-[-0.025em] text-ink',
-    big ? 'text-[2.5rem] sm:text-6xl' : 'text-3xl sm:text-4xl',
+    'font-condensed font-bold leading-none tracking-[-0.02em] text-ink',
+    big ? 'text-[1.625rem]' : 'text-xl',
   )
   const labelEl = label && !resident && (
-    <span className='text-sm font-medium text-muted'>{label}</span>
+    <span className='text-xs font-medium text-muted'>{label}</span>
   )
 
   return (
-    <li className='flex flex-wrap items-baseline gap-x-3 gap-y-1'>
+    <li className='flex flex-wrap items-baseline gap-x-2 gap-y-0.5'>
       {resident ? (
         // Residents link to their bio on the about page.
         <Link
           href={`/about#${encodeURIComponent(resident.name)}`}
-          className='group inline-flex flex-wrap items-center gap-x-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+          className='group inline-flex flex-wrap items-baseline gap-x-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
         >
           <span
             className={clsx(
@@ -62,7 +62,7 @@ function Artist({
           </span>
           <span
             className={clsx(
-              'inline-flex rotate-[-3deg] rounded-full bg-accent/10 px-2.5 py-0.5 text-sm font-semibold text-accent transition',
+              'inline-flex -translate-y-0.5 rotate-[-3deg] rounded-full bg-accent/10 px-2 py-px text-[11px] font-semibold text-accent transition',
               BOUNCY,
               'group-hover:rotate-[4deg] group-hover:scale-105 group-hover:bg-accent group-hover:text-on-accent motion-reduce:transition-none',
             )}
@@ -77,7 +77,7 @@ function Artist({
           rel='noopener noreferrer'
           className={clsx(
             nameClass,
-            'group rounded-lg transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+            'group rounded-md transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
           )}
         >
           {name}
@@ -101,13 +101,19 @@ function Artist({
 }
 
 /**
- * A lineup, set big like on a flyer. Single names (the VJ, the MC) come a
- * size smaller. `<RenderArtists artists={[{ name: 'Miso' }, { name: 'X', label: 'Crew', href: '…' }]} />`
+ * A lineup, set bold and condensed like on a flyer, the names running on in
+ * lines. Single names (the VJ, the MC) come a size smaller.
+ * `<RenderArtists artists={[{ name: 'Miso' }, { name: 'X', label: 'Crew', href: '…' }]} />`
  */
 export default function RenderArtists({ artists }: { artists: ArtistProps[] }) {
   const big = artists.length > 1
   return (
-    <ul className={clsx('not-prose', big ? 'space-y-2 sm:space-y-2.5' : '')}>
+    <ul
+      className={clsx(
+        'not-prose',
+        big && 'flex flex-wrap items-baseline gap-x-5 gap-y-2',
+      )}
+    >
       {artists.map((artist, index) => (
         <Artist key={index} {...artist} big={big} />
       ))}

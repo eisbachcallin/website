@@ -1,11 +1,11 @@
-import EventHero from '@/components/EventHero'
+import EventStage from '@/components/event/EventStage'
 import EventTicket from '@/components/event/EventTicket'
 import { readEventFacts } from '@/components/event/facts'
-import Page from '@/components/layout/Page'
 import { RenderMdx } from '@/components/RenderMDX'
 import { getAllEvents, getEventBySlug } from '@/lib/events'
+import clsx from 'clsx'
+import { format, parseISO } from 'date-fns'
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -34,6 +34,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 }
 
+/**
+ * The calendar day from the MDX file (an ISO timestamp at UTC midnight),
+ * whatever the server's time zone: 'Fri 12 Jun 2026'.
+ */
+function formatEventDate(date: string) {
+  return format(parseISO(date.slice(0, 10)), 'EEE d MMM yyyy')
+}
+
 export default async function EventPostPage({ params }: Props) {
   const { eventSlug } = await params
   const events = await getAllEvents() // newest first
@@ -48,65 +56,70 @@ export default async function EventPostPage({ params }: Props) {
   // Descriptions are usually just the address, which the ticket already shows.
   const descriptionIsVenue =
     facts.location && description.startsWith(facts.location.venueName)
+  const size = await readImageSize(event.cover)
 
   return (
-    <Page>
-      <EventHero
-        title={title}
-        description={descriptionIsVenue ? undefined : description}
-        date={event.date}
-        cover={event.cover}
-        coverSize={await readImageSize(event.cover)}
-      >
-        <EventTicket
-          slug={event.slug}
-          title={title}
-          date={event.date}
-          number={number}
-          total={events.length}
-          doors={facts.doors}
-          location={facts.location}
-        />
-        {facts.body ? (
-          <RenderMdx source={facts.body} />
-        ) : (
-          <ArchiveNote oldest={number === 1} />
+    <EventStage
+      slug={event.slug}
+      title={title}
+      cover={event.cover}
+      width={size.width}
+      height={size.height}
+      caption={formatEventDate(event.date)}
+    >
+      <header>
+        <h1
+          className={clsx(
+            'font-condensed text-balance font-bold leading-[0.95] tracking-[-0.03em]',
+            title.length > 40
+              ? 'text-[2rem] lg:text-[2.375rem]'
+              : 'text-[2.5rem] lg:text-5xl',
+          )}
+        >
+          {title}
+        </h1>
+        {!descriptionIsVenue && (
+          <p className='mt-2 text-sm leading-relaxed text-muted'>
+            {description}
+          </p>
         )}
-      </EventHero>
-    </Page>
+      </header>
+
+      <EventTicket
+        slug={event.slug}
+        title={title}
+        date={event.date}
+        number={number}
+        total={events.length}
+        doors={facts.doors}
+        location={facts.location}
+      />
+
+      {facts.body ? (
+        <RenderMdx source={facts.body} />
+      ) : (
+        <ArchiveNote oldest={number === 1} />
+      )}
+    </EventStage>
   )
 }
 
 /** Most events (37 of 55) are just a flyer: give those pages something to hold on to. */
 function ArchiveNote({ oldest }: { oldest: boolean }) {
   return (
-    <section className='relative mt-10 rounded-3xl border border-ink/10 bg-surface p-6 sm:p-8'>
-      <h2 className='text-2xl font-semibold tracking-tight sm:text-3xl'>
+    <section className='mt-5 border-t border-ink/10 pt-4'>
+      <h2 className='text-[13px] font-semibold text-muted'>
         {oldest ? 'The oldest flyer in the box' : 'Just the flyer for this one'}
       </h2>
-      <p className='mt-3 text-base leading-relaxed text-ink/85 sm:text-lg'>
+      <p className='mt-1.5 text-sm leading-relaxed text-ink/85'>
         {oldest
           ? 'Eisbach Callin has been going since 2010, and this is the earliest poster that survived. '
           : 'No lineup or write-up survived from this night, only the poster. '}
-        Zoom in for a closer look. If you were there, you know.
+        Click it for a closer look. If you were there, you know.
       </p>
-      <p className='font-condensed mt-6 text-balance text-4xl font-bold leading-[0.95] tracking-[-0.02em] text-accent sm:text-5xl'>
+      <p className='font-condensed mt-4 text-balance text-[1.75rem] font-bold leading-[0.95] tracking-[-0.02em] text-accent'>
         Don’t act like a clown, dance like one.
       </p>
-      <div className='mt-8 flex flex-wrap gap-3'>
-        <Link
-          href='/'
-          className='inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 font-medium text-paper transition duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 hover:-rotate-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none'
-        >
-          Browse all flyers
-        </Link>
-        <Link
-          href='/about'
-          className='rounded-full border border-ink/15 px-5 py-2.5 font-medium transition-colors hover:bg-ink/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
-        >
-          Meet the residents
-        </Link>
-      </div>
     </section>
   )
 }

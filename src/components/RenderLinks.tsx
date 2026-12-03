@@ -9,14 +9,14 @@ interface RenderLinksProps {
 
 const RenderLinks: React.FC<RenderLinksProps> = ({ links }) => {
   return (
-    <ul className='not-prose flex flex-wrap gap-2'>
+    <ul className='not-prose flex flex-wrap gap-1.5'>
       {links.map((link, i) => (
         <li key={i}>
           <a
             href={link.href}
             target='_blank'
             rel='noopener noreferrer'
-            className='group inline-flex items-center gap-1.5 rounded-full border border-ink/15 px-4 py-2 text-sm font-medium transition-colors hover:bg-ink/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+            className='group inline-flex items-center gap-1 rounded-full border border-ink/15 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-ink/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
           >
             {link.title}
             <span

@@ -8,7 +8,7 @@ import TicketActions from './TicketActions'
 
 // Two half-circle bites where the stub tears off, top and bottom.
 const notch = (y: string) =>
-  `radial-gradient(circle 11px at calc(var(--stub) - 1px) ${y}, #0000 96%, #000 100%)`
+  `radial-gradient(circle 8px at calc(var(--stub) - 1px) ${y}, #0000 96%, #000 100%)`
 const TICKET_SHAPE: CSSProperties = {
   maskImage: `${notch('0')}, ${notch('100%')}`,
   maskSize: '100% 51%',
@@ -49,54 +49,50 @@ export default function EventTicket({
   const day = parseISO(date.slice(0, 10))
 
   return (
-    <div className='mt-8'>
-      <div className='relative drop-shadow-[0_18px_28px_rgb(0_0_0/0.07)] dark:drop-shadow-[0_18px_36px_rgb(0_0_0/0.55)]'>
+    <div className='mt-5'>
+      <div className='relative drop-shadow-[0_14px_22px_rgb(0_0_0/0.07)] dark:drop-shadow-[0_14px_28px_rgb(0_0_0/0.55)]'>
         <div
           style={TICKET_SHAPE}
-          className='flex overflow-hidden rounded-3xl border border-ink/10 bg-surface [--stub:5.75rem] sm:[--stub:7.5rem]'
+          className='flex overflow-hidden rounded-2xl border border-ink/10 bg-surface [--stub:4.75rem]'
         >
-          <div className='flex w-[var(--stub)] shrink-0 flex-col items-center justify-between gap-4 border-r-2 border-dashed border-on-accent/40 bg-accent px-2 py-5 text-center text-on-accent'>
+          <div className='flex w-[var(--stub)] shrink-0 flex-col items-center justify-between gap-2 border-r-2 border-dashed border-on-accent/40 bg-accent px-1.5 py-3 text-center text-on-accent'>
             <time dateTime={date.slice(0, 10)} className='block'>
-              <span className='block text-sm font-semibold'>
+              <span className='block text-xs font-semibold'>
                 {format(day, 'EEE')}
               </span>
-              <span className='mt-1 block font-mono text-[2.75rem] font-semibold tabular-nums leading-none tracking-[-0.06em] sm:text-6xl'>
+              <span className='mt-0.5 block font-mono text-[2.125rem] font-semibold tabular-nums leading-none tracking-[-0.06em]'>
                 {format(day, 'd')}
               </span>
-              <span className='mt-2 block font-mono text-sm tabular-nums'>
-                {format(day, 'MMM')}
-                <span className='block sm:inline'> {format(day, 'yyyy')}</span>
+              <span className='mt-1 block font-mono text-xs tabular-nums'>
+                {format(day, 'MMM yyyy')}
               </span>
             </time>
             <span
-              className='font-mono text-xs tabular-nums opacity-75'
+              className='font-mono text-[11px] tabular-nums opacity-75'
               title={`Flyer ${number} of ${total} in the archive`}
             >
               No.&nbsp;{number}
             </span>
           </div>
 
-          <div className='min-w-0 flex-1 divide-y-2 divide-dashed divide-ink/10 px-4 py-5 sm:px-6'>
-            <div className='pb-4'>
+          <div className='min-w-0 flex-1 divide-y-2 divide-dashed divide-ink/10 px-4 py-3'>
+            <div className='pb-2.5'>
               {doors ? (
                 <RenderDoors {...doors} />
               ) : (
-                <p className='text-sm leading-relaxed text-muted'>
+                <p className='py-1 text-[13px] leading-snug text-muted'>
                   Door times and prices got lost in the fog machine.
                 </p>
               )}
             </div>
             {location && (
-              <div className='pt-4'>
+              <div className='pt-2.5'>
                 <RenderLocation {...location} />
               </div>
             )}
           </div>
         </div>
-        <UpcomingSticker
-          date={date}
-          className='absolute -right-1.5 -top-3 sm:-right-3'
-        />
+        <UpcomingSticker date={date} className='absolute -right-2 -top-3' />
       </div>
 
       <TicketActions

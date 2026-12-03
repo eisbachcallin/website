@@ -14,6 +14,12 @@ const MAX_TILT = 9
 const BOUNCY = 'cubic-bezier(0.34, 1.56, 0.64, 1)'
 /** Zoom inside the lightbox. */
 const LOUPE = 2.4
+/**
+ * Shown size, see EventStage.module.css: split screen, as tall as the screen
+ * allows (also when it grows into the middle); otherwise the column width.
+ */
+const SIZES =
+  '(min-width: 768px) and (min-aspect-ratio: 4/5) calc((100vh - 6rem) * 0.72), min(30rem, calc(100vw - 2rem))'
 
 const reducedMotion = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -54,7 +60,8 @@ type Opening = { from: DOMRect; placeholder: string }
 /**
  * The flyer as a thing to play with: it leans towards the pointer with a
  * holographic glare, and opens full screen on click (Escape closes).
- * Reduced motion keeps it flat and skips the flying.
+ * Reduced motion keeps it flat and skips the flying. Fills its parent, which
+ * has the flyer's aspect ratio.
  */
 export default function InteractiveFlyer({
   src,
@@ -129,13 +136,13 @@ export default function InteractiveFlyer({
         onPointerLeave={settle}
         aria-label={`Open the flyer full screen: ${title}`}
         aria-haspopup='dialog'
-        style={{ '--ar': `${width} / ${height}` } as CSSProperties}
-        className='group/flyer relative block w-full max-w-[26rem] cursor-zoom-in rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-4 focus-visible:ring-offset-paper lg:w-[min(40vw,34rem,calc((100dvh_-_8rem)*var(--ar)))] lg:max-w-none'
+        className='group/flyer relative block size-full cursor-zoom-in rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-4 focus-visible:ring-offset-paper'
       >
         <div
           ref={cardRef}
+          data-flyer-card
           style={CARD}
-          className='group/card relative transition-[transform,box-shadow] duration-700 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform data-[tilt]:shadow-[0_40px_70px_-30px_rgb(0_0_0/0.55)] data-[tilt]:duration-150 data-[tilt]:ease-out data-[tilt]:[--s:1.025] motion-reduce:transition-none'
+          className='group/card relative size-full shadow-[0_30px_60px_-34px_rgb(0_0_0/0.45)] transition-[transform,box-shadow] duration-700 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform data-[tilt]:shadow-[0_40px_70px_-30px_rgb(0_0_0/0.55)] data-[tilt]:duration-150 data-[tilt]:ease-out data-[tilt]:[--s:1.025] motion-reduce:transition-none dark:shadow-[0_30px_60px_-30px_rgb(0_0_0/0.8)]'
         >
           <Image
             ref={imageRef}
@@ -144,8 +151,8 @@ export default function InteractiveFlyer({
             width={width}
             height={height}
             alt={`Flyer: ${title}`}
-            sizes='(min-width: 1360px) 544px, (min-width: 1024px) 40vw, (min-width: 640px) 416px, calc(100vw - 32px)'
-            className='block h-auto w-full border border-frame'
+            sizes={SIZES}
+            className='block size-full border border-frame bg-surface object-cover'
           />
           <span
             aria-hidden

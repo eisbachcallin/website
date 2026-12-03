@@ -50,15 +50,18 @@ const options: MDXRemoteOptions = {
   disableExports: true,
 }
 
-// Event write-ups: calm prose, every `##` section opens with a hairline.
+// Event write-ups, set small for the info column: every `##` section opens
+// with a hairline and a quiet label.
 const prose = [
-  'mdx prose mt-10 max-w-none sm:prose-lg',
+  'mdx prose prose-sm mt-5 max-w-none',
   // Headings: sentence case, tight, ink.
   'prose-headings:font-semibold prose-headings:tracking-tight prose-headings:text-ink',
-  'prose-h2:mb-5 prose-h2:mt-12 prose-h2:border-t prose-h2:border-ink/10 prose-h2:pt-8 prose-h2:text-2xl sm:prose-h2:text-3xl',
-  'prose-h3:mb-1 prose-h3:mt-8 prose-h3:text-base prose-h3:font-medium prose-h3:tracking-normal prose-h3:text-muted sm:prose-h3:text-base',
+  'prose-h2:clear-both prose-h2:mb-2.5 prose-h2:mt-5 prose-h2:border-t prose-h2:border-ink/10 prose-h2:pt-4 prose-h2:text-[13px] prose-h2:tracking-normal prose-h2:text-muted',
+  // VJ, MC: a small label in front of the name, like credits on a flyer.
+  'prose-h3:float-left prose-h3:clear-left prose-h3:mb-0 prose-h3:mr-3 prose-h3:mt-2.5 prose-h3:min-w-6 prose-h3:pt-[5px] prose-h3:text-xs prose-h3:font-medium prose-h3:leading-4 prose-h3:tracking-normal prose-h3:text-muted',
+  '[&_h3+ul]:mt-2.5 [&_h3+ul]:flow-root',
   // Body copy.
-  'prose-p:leading-relaxed prose-strong:font-semibold',
+  'prose-p:my-2.5 prose-p:leading-relaxed prose-strong:font-semibold',
   'prose-blockquote:border-accent prose-blockquote:font-medium prose-blockquote:not-italic',
   '[&_blockquote_p]:before:content-none [&_blockquote_p]:after:content-none',
   // Inline links: wavy accent underline.

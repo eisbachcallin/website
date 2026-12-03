@@ -7,7 +7,7 @@ import { buildIcs, icsDataUrl, type CalendarEvent } from './ics'
 const noop = () => () => {}
 
 const pill =
-  'inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none'
+  'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-medium transition duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none'
 
 /**
  * "Add to calendar" and "Share", for parties still ahead. Like the sticker,
@@ -60,7 +60,7 @@ export default function TicketActions({
   }
 
   return (
-    <div className='mt-4 flex flex-wrap gap-2'>
+    <div className='mt-3 flex flex-wrap gap-2'>
       <a
         href={calendarHref}
         download={`eisbach-callin-${event.slug}.ics`}
