@@ -1,7 +1,7 @@
 import Page from '@/components/layout/Page'
+import DancingClown from '@/components/three/DancingClown'
 import clsx from 'clsx'
 import type { Metadata } from 'next'
-import Image from 'next/image'
 import Link from 'next/link'
 
 export const metadata: Metadata = {
@@ -47,21 +47,10 @@ export default function NotFound() {
           </Link>
         </div>
 
-        <figure>
-          <Image
-            preload
-            src='/error/404.jpg'
-            width={1200}
-            height={800}
-            sizes='(min-width: 1328px) 681px, (min-width: 1024px) calc(58.33vw - 65px), (min-width: 640px) calc(100vw - 48px), calc(100vw - 32px)'
-            alt='A clown in a red suit dancing down a long flight of stairs'
-            className={clsx(
-              'block h-auto w-full rotate-[1.5deg] border border-frame bg-ink/[0.06] shadow-[0_24px_50px_-28px_rgb(0_0_0/0.6)] transition-transform duration-500 hover:rotate-0 motion-reduce:transition-none',
-              bounce,
-            )}
-          />
-          {/* Same treatment as the tagline on flyer-only event pages. */}
-          <figcaption className='font-condensed mt-5 text-balance text-right text-3xl font-bold leading-[0.95] tracking-[-0.02em] text-accent sm:text-4xl'>
+        <figure className='mx-auto w-full max-w-[min(100%,66dvh)]'>
+          <DancingClown />
+          {/* The punchline, same treatment as the tagline on flyer-only event pages. */}
+          <figcaption className='font-condensed -mt-2 text-balance text-right text-3xl font-bold leading-[0.95] tracking-[-0.02em] text-accent sm:text-4xl'>
             Don’t act like a clown, dance like one.
           </figcaption>
         </figure>
