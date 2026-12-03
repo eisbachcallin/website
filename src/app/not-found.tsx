@@ -24,7 +24,7 @@ export default function NotFound() {
           >
             404
           </p>
-          <h1 className='font-condensed mt-5 text-balance text-5xl font-bold leading-[0.95] tracking-[-0.03em] sm:text-7xl'>
+          <h1 className='mt-5 text-balance font-display text-5xl font-bold leading-[0.95] tracking-[-0.045em] sm:text-7xl'>
             This page doesn’t exist.
           </h1>
           <p className='mt-5 max-w-md text-pretty text-base leading-relaxed text-ink/85 sm:text-lg'>
@@ -50,7 +50,7 @@ export default function NotFound() {
         <figure className='mx-auto w-full max-w-[min(100%,66dvh)]'>
           <DancingClown />
           {/* The punchline, same treatment as the tagline on flyer-only event pages. */}
-          <figcaption className='font-condensed -mt-2 text-balance text-right text-3xl font-bold leading-[0.95] tracking-[-0.02em] text-accent sm:text-4xl'>
+          <figcaption className='-mt-2 text-balance text-right font-display text-3xl font-bold leading-[0.98] tracking-[-0.035em] text-accent sm:text-4xl'>
             Don’t act like a clown, dance like one.
           </figcaption>
         </figure>

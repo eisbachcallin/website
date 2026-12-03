@@ -21,7 +21,8 @@ const strength = () =>
 /**
  * The flyer wall's quiet backdrop (slow smoky noise as sparse dither dots in
  * the ink colour) for any page: fixed behind everything, fades in once it
- * draws, follows light/dark, holds still for reduced motion. Without WebGL 2
+ * draws, follows light/dark, holds still while motion is paused or
+ * reduced. Without WebGL 2
  * it simply isn't there. `instant`: no fade-in, for arriving straight from
  * the wall, whose backdrop was just there.
  */
@@ -38,10 +39,8 @@ export default function DitherBackdrop({
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
-    const dither = Dither.create({
-      canvas,
-      reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
-    })
+    // It holds still by itself while motion is paused or reduced.
+    const dither = Dither.create({ canvas })
     if (!dither) return
     dither.setColors(readInk(), strength())
     dither.start()

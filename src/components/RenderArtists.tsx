@@ -34,8 +34,8 @@ function Artist({
 }) {
   const resident = findResident(name)
   const nameClass = clsx(
-    'font-condensed font-bold leading-none tracking-[-0.02em] text-ink',
-    big ? 'text-[1.625rem]' : 'text-xl',
+    'font-display font-bold leading-none text-ink',
+    big ? 'text-[1.625rem] tracking-[-0.03em]' : 'text-xl tracking-[-0.02em]',
   )
   const labelEl = label && !resident && (
     <span className='text-xs font-medium text-muted'>{label}</span>
@@ -101,7 +101,7 @@ function Artist({
 }
 
 /**
- * A lineup, set bold and condensed like on a flyer, the names running on in
+ * A lineup, set big and bold like on a flyer, the names running on in
  * lines. Single names (the VJ, the MC) come a size smaller.
  * `<RenderArtists artists={[{ name: 'Miso' }, { name: 'X', label: 'Crew', href: '…' }]} />`
  */

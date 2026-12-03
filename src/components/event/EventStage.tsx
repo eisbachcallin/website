@@ -6,6 +6,7 @@ import {
   takeFlight,
   type FlyerFlight,
 } from '@/lib/flyerTransition'
+import { motionAllowed, subscribeMotion } from '@/lib/motion'
 import clsx from 'clsx'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -20,6 +21,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react'
+import { displayFont } from '@/components/layout/displayFont'
 import DitherBackdrop from './DitherBackdrop'
 import styles from './EventStage.module.css'
 import InteractiveFlyer from './InteractiveFlyer'
@@ -69,9 +71,6 @@ function subscribeDesktop(listener: () => void) {
   return () => query.removeEventListener('change', listener)
 }
 
-const reducedMotion = () =>
-  matchMedia('(prefers-reduced-motion: reduce)').matches
-
 /** Typing somewhere, Escape belongs to that field. */
 const isField = (el: EventTarget | null) =>
   el instanceof HTMLElement &&
@@ -116,9 +115,11 @@ export default function EventStage({
   const landed = useRef(false)
 
   // Only set on a client-side navigation from the wall (see flyerTransition).
+  // Motion paused or reduced: no flight, the page just appears (its CSS
+  // entrance is a short fade for reduced motion, instant when paused).
   const [flight] = useState<FlyerFlight | null>(() => {
     const f = takeFlight(slug)
-    return f && !reducedMotion() ? f : null
+    return f && motionAllowed() ? f : null
   })
   const hidden = useSyncExternalStore(
     subscribeInfo,
@@ -148,7 +149,12 @@ export default function EventStage({
       },
     })
     landing.current = current
+    // Motion paused mid-flight: land at once.
+    const unsubscribe = subscribeMotion(() => {
+      if (!motionAllowed()) current.cancel()
+    })
     return () => {
+      unsubscribe()
       current.cancel()
       landing.current = null
     }
@@ -304,7 +310,8 @@ export default function EventStage({
           id='event-info'
           inert={collapsed}
           aria-hidden={collapsed || undefined}
-          className={styles.info}
+          // The title's and the lineup's face (displayFont.ts).
+          className={clsx(styles.info, displayFont.variable)}
         >
           <div
             data-flight={flight ? '' : undefined}

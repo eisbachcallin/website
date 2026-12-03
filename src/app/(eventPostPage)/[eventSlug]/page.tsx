@@ -70,10 +70,11 @@ export default async function EventPostPage({ params }: Props) {
       <header>
         <h1
           className={clsx(
-            'font-condensed text-balance font-bold leading-[0.95] tracking-[-0.03em]',
+            'text-balance font-display font-bold leading-[0.98] tracking-[-0.035em]',
+            // Inter is wide: long titles step down so they stay at two lines.
             title.length > 40
-              ? 'text-[2rem] lg:text-[2.375rem]'
-              : 'text-[2.5rem] lg:text-5xl',
+              ? 'text-[1.875rem] lg:text-[2.125rem]'
+              : 'text-[2.25rem] lg:text-[2.75rem]',
           )}
         >
           {title}
@@ -117,7 +118,7 @@ function ArchiveNote({ oldest }: { oldest: boolean }) {
           : 'No lineup or write-up survived from this night, only the poster. '}
         Click it for a closer look. If you were there, you know.
       </p>
-      <p className='font-condensed mt-4 text-balance text-[1.75rem] font-bold leading-[0.95] tracking-[-0.02em] text-accent'>
+      <p className='mt-4 text-balance font-display text-[1.625rem] font-bold leading-[0.98] tracking-[-0.03em] text-accent'>
         Don’t act like a clown, dance like one.
       </p>
     </section>

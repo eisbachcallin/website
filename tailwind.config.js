@@ -51,6 +51,8 @@ const config = {
       },
       fontFamily: {
         sans: ['var(--font-sans)', ...fontFamily.sans],
+        // Titles only: Inter, always with tight tracking and leading.
+        display: ['var(--font-display)', ...fontFamily.sans],
         mono: ['var(--font-mono)', ...fontFamily.mono],
       },
       aspectRatio: {

@@ -1,3 +1,5 @@
+import DitherBackdrop from '@/components/event/DitherBackdrop'
+import { displayFont } from '@/components/layout/displayFont'
 import Page from '@/components/layout/Page'
 import clsx from 'clsx'
 import Image from 'next/image'
@@ -80,7 +82,9 @@ const bounce = 'ease-[cubic-bezier(0.34,1.56,0.64,1)]'
 
 export default function CampPage() {
   return (
-    <Page>
+    <Page className={displayFont.variable}>
+      {/* The flyer wall's dither, quietly moving behind the prints. */}
+      <DitherBackdrop />
       <div>
         <div className='grid gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end lg:gap-16'>
           <h1 className='relative w-fit pt-4'>
@@ -92,14 +96,16 @@ export default function CampPage() {
             >
               Eisbach Callin
             </span>{' '}
-            <span className='font-condensed block text-[7rem] font-bold leading-[0.8] tracking-[-0.04em] sm:text-[10rem] lg:text-[13rem]'>
+            <span className='block font-display text-[6.5rem] font-extrabold leading-[0.8] tracking-[-0.055em] sm:text-[9.5rem] lg:text-[12rem]'>
               Camp
             </span>
           </h1>
 
           <div className='max-w-xl lg:pb-3'>
-            <p className='text-balance text-2xl font-semibold tracking-tight sm:text-3xl'>
-              Thanks for being there, all of you. See you next time!
+            <p className='text-balance font-display text-2xl font-semibold leading-[1.1] tracking-[-0.03em] sm:text-3xl'>
+              Thanks for being there,{' '}
+              <span className='whitespace-nowrap'>all of you.</span> See you
+              next time!
             </p>
             <p className='mt-4 text-base leading-relaxed text-ink/85 sm:text-lg'>
               Questions, feedback, love letters?{' '}
@@ -145,10 +151,12 @@ export default function CampPage() {
                   width={PHOTO_WIDTH}
                   height={photo.height}
                   sizes='(min-width: 1328px) 290px, (min-width: 768px) calc(25vw - 30px), (min-width: 640px) calc(50vw - 36px), calc(50vw - 24px)'
-                  // Above the fold: the top row on wide screens, the first two
-                  // photos of the first two columns on phones. The largest image
-                  // differs by screen size, so no preload (per the Next docs).
-                  loading={r === 0 || (c < 2 && r === 1) ? 'eager' : 'lazy'}
+                  // Above the fold: the top two rows on wide screens (on a big
+                  // one, the tall star lamp in the last column is the LCP), the
+                  // first two columns' top two on phones. The largest image
+                  // differs by screen size, so no preload (per the Next docs),
+                  // just eager loading and a priority hint.
+                  loading={r < 2 ? 'eager' : 'lazy'}
                   fetchPriority={
                     r === 0 || (c < 2 && r === 1) ? 'high' : 'auto'
                   }
@@ -163,7 +171,7 @@ export default function CampPage() {
           ))}
         </div>
 
-        <p className='font-condensed mt-12 text-balance text-center text-5xl font-bold leading-[0.95] tracking-[-0.03em] sm:mt-16 sm:text-7xl'>
+        <p className='mt-12 text-balance text-center font-display text-5xl font-bold leading-[0.95] tracking-[-0.045em] sm:mt-16 sm:text-7xl'>
           Until next time.
         </p>
       </div>

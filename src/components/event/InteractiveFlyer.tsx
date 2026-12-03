@@ -1,5 +1,6 @@
 'use client'
 
+import { motionAllowed } from '@/lib/motion'
 import Image from 'next/image'
 import {
   useEffect,
@@ -21,8 +22,8 @@ const LOUPE = 2.4
 const SIZES =
   '(min-width: 768px) and (min-aspect-ratio: 4/5) calc((100vh - 6rem) * 0.72), min(30rem, calc(100vw - 2rem))'
 
-const reducedMotion = () =>
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches
+/** Motion paused or reduced (read at each use, so it follows the switch). */
+const reducedMotion = () => !motionAllowed()
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
 
 // The card tilts by CSS variables set straight from pointer events, so React
@@ -60,8 +61,8 @@ type Opening = { from: DOMRect; placeholder: string }
 /**
  * The flyer as a thing to play with: it leans towards the pointer with a
  * holographic glare, and opens full screen on click (Escape closes).
- * Reduced motion keeps it flat and skips the flying. Fills its parent, which
- * has the flyer's aspect ratio.
+ * Reduced or paused motion keeps it flat and skips the flying. Fills its
+ * parent, which has the flyer's aspect ratio.
  */
 export default function InteractiveFlyer({
   src,

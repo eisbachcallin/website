@@ -45,11 +45,6 @@
 }
 
 @layer utilities {
-  /* Instrument Sans' width axis: poster-ish condensed headlines. */
-  .font-condensed {
-    font-stretch: 78%;
-  }
-
   /* Frosted panel for things floating over the flyers. */
   .glass {
     background: rgb(var(--c-surface) / 0.9);
@@ -137,6 +132,12 @@
   .gallery-marker-bob {
     animation: none;
   }
+}
+
+/* Motion paused (src/lib/motion.ts): no bobbing, and none to pick up again
+   mid-swing when it's played. */
+html[data-motion='paused'] .gallery-marker-bob {
+  animation: none;
 }
 
 /* The gallery owns the whole screen: no page scroll, no footer. */
