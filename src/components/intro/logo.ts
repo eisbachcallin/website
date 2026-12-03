@@ -2,7 +2,7 @@
  * Shared numbers for the first-load intro: the logo outline (same paths as
  * src/assets/Logo.tsx, viewBox 0 0 256 256) and the 3D set-up, so the flat
  * CSS logo and the three.js model line up exactly when one hands over to the
- * other.
+ * other, and the timeline of its three acts.
  */
 
 export const LOGO_PATHS: { d: string; evenOdd?: boolean }[] = [
@@ -29,11 +29,28 @@ export const STAGE_UNITS = 290
 /** Wireframe colour. */
 export const NEON = '#39ff14'
 
-/** Spin: two full turns, eased in and out. */
-export const SPIN_MS = 2400
-export const TURNS = 2
-/** The exit starts a little before the spin settles. */
-export const EXIT_AT_MS = 2300
-export const EXIT_MS = 650
-/** A skipped intro leaves quicker. */
-export const SKIP_EXIT_MS = 420
+/** Act 1, the spin: one full turn at a constant speed. */
+export const SPIN_MS = 1500
+/**
+ * On the homepage, if the gallery isn't ready when the spin ends, the logo
+ * rests on its last pose for up to this long so the outlines can land on the
+ * real posters; everything after shifts back by the wait.
+ */
+export const GALLERY_WAIT_MS = 500
+/**
+ * Act 2, the grid: the logo dissolves while neon poster outlines zoom out of
+ * it to where the gallery's posters rest, the nearest setting off first.
+ */
+export const LOGO_FADE_MS = 320
+export const FLY_MS = 460
+export const FLY_STAGGER_MS = 160
+/** Act 3, the hand-over, starts this long after the spin: 'leave' lets the gallery pop in. */
+export const GRID_MS = 700
+/** The purple fades out... */
+export const BG_FADE_MS = 450
+/** ...and the outlines a beat later, nearest first, framing the posters as they pop in. */
+export const LINE_HOLD_MS = 220
+export const LINE_STAGGER_MS = 180
+export const LINE_FADE_MS = 350
+/** A skipped intro fades out all at once, this quickly. */
+export const SKIP_MS = 320

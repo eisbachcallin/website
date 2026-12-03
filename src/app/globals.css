@@ -158,8 +158,9 @@ body:has(.gallery-stage) footer {
 
 /* ───────────── Intro: first-load 3D logo (src/components/intro) ───────────── */
 /* Hidden unless the head script set html[data-intro]: JS on, first visit this
-   session, motion welcome. 'play' while it spins (scroll locked), 'leave'
-   while it irises out. Sizes come from inline vars set in Intro.tsx. */
+   session, motion welcome. 'play' while the logo spins and turns into a grid
+   (scroll locked), 'leave' while the purple and the outlines fade. Sizes come
+   from inline vars set in Intro.tsx, --intro-bg (the purple's opacity) too. */
 
 .intro {
   display: none;
@@ -182,27 +183,47 @@ html[data-intro] .intro {
   display: grid;
   place-items: center;
   overflow: hidden;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* The purple, on its own layer so it can fade before the neon does. */
+html[data-intro] .intro::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: var(--intro-bg, 1);
   background: radial-gradient(
     circle at 50% 50%,
     #8a2be2 0%,
     #5d16a6 40%,
     #2b0656 100%
   );
-  touch-action: none;
-  -webkit-user-select: none;
-  user-select: none;
 }
 
 html[data-intro='leave'] .intro {
   pointer-events: none;
 }
 
+.intro-stage,
+.intro-grid {
+  filter: drop-shadow(0 0 2px rgb(var(--intro-neon) / 0.85))
+    drop-shadow(0 0 14px rgb(var(--intro-neon) / 0.45));
+}
+
 .intro-stage {
   position: relative;
   width: var(--intro-size);
   height: var(--intro-size);
-  filter: drop-shadow(0 0 2px rgb(var(--intro-neon) / 0.85))
-    drop-shadow(0 0 14px rgb(var(--intro-neon) / 0.45));
+}
+
+/* The poster outlines, full screen, in the gallery's coordinates. */
+.intro-grid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .intro-canvas {
