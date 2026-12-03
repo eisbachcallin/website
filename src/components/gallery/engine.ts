@@ -1,0 +1,1959 @@
+/**
+ * The poster gallery engine: camera, input, springs, the wrap-around grid,
+ * the chronological row and the transitions between them. Framework-free;
+ * the React component only mounts it and renders the DOM chrome around it.
+ */
+
+import {
+  cellCenter,
+  cellItem,
+  chooseStride,
+  clamp,
+  galleryOrder,
+  lensForward,
+  lensHorizon,
+  lensInverse,
+  lensRadius,
+  lensScale,
+  mod,
+  nearestCell,
+  nearestCopy,
+  rubberClamp,
+  rubberUnclamp,
+  VelocityTracker,
+  type Lattice,
+  type Lens,
+} from './math'
+import { Renderer, type DrawTile, type FrameParams } from './renderer'
+import { Spring } from './spring'
+import { TextureManager } from './textures'
+
+export type GalleryMode = 'grid' | 'row'
+export type GalleryItemKind = 'event' | 'about' | 'camp' | 'teaser'
+
+export interface GalleryItem {
+  kind: GalleryItemKind
+  slug: string
+  title: string
+  href: string
+  /** ISO date (events) */
+  date?: string
+  /** Flyer path in /public (events) */
+  cover?: string
+  /** Photo for painted tiles (about, camp) */
+  image?: string
+}
+
+/** Where the visitor was, in layout-independent units (cells), for back navigation. */
+export interface GallerySnapshot {
+  mode: GalleryMode
+  gridCells: [number, number]
+  rowPos: number
+}
+
+export interface EngineCallbacks {
+  /** The poster nearest the centre changed. */
+  onCenterChange?: (item: number) => void
+  /** The centre poster came to rest (good moment to prefetch and announce). */
+  onSettle?: (item: number) => void
+  /** A poster was clicked/tapped. */
+  onActivate?: (item: number, opts: { newTab: boolean }) => void
+  /** The first frame with the centre poster's texture was drawn. */
+  onFirstFrame?: () => void
+  /** The visitor touched, dragged or scrolled the wall for the first time. */
+  onFirstInteraction?: () => void
+  /** A grid↔row transition finished. */
+  onModeSettled?: (mode: GalleryMode) => void
+  /** The stage was resized or the pixel ratio changed. */
+  onLayout?: () => void
+  /** WebGL went away for good. */
+  onFatal?: () => void
+  /** The GPU context came back: re-send anything uploaded from outside (painted tiles). */
+  onContextRestored?: () => void
+}
+
+export interface EngineOptions {
+  canvas: HTMLCanvasElement
+  /** Receives pointer/wheel/keyboard input. */
+  stage: HTMLElement
+  /** The server-rendered centre poster: defines the lens centre and tile size. */
+  anchor: HTMLElement
+  /** Seeds the first texture from the anchor image (browser cache hit). */
+  anchorImage?: HTMLImageElement | null
+  items: GalleryItem[]
+  featured: number
+  seed: number
+  mode: GalleryMode
+  restore?: GallerySnapshot | null
+  reducedMotion: boolean
+  colors: {
+    bg: [number, number, number]
+    border: [number, number, number]
+    ink: [number, number, number]
+  }
+  callbacks: EngineCallbacks
+}
+
+/* Feel. Stiffness k and damping ratio ζ (mass 1). */
+const S0 = 1.27 // centre magnification at rest
+const S0_REDUCED = 1.17
+const LENS_NORM = 1.12 // lens half-extent relative to the stage half-extent
+const DIN = Math.SQRT2 // poster height / width (A-series)
+const GAP = 0.14 // gap between posters, relative to poster width
+const ROW_GAP = 0.16
+const GLIDE_TAU = 0.34 // s, momentum decay (iOS-like)
+const SNAP_K = 200
+const SNAP_ZETA = 0.6 // ~10% overshoot: a bouncy landing after a fling
+const SOFT_K = 60
+const SOFT_ZETA = 0.95 // easing into place after scrolling: no bounce, no hurry
+const WHEEL_SNAP_MS = 420
+const LENS_FLEX = 0.14 // how much the bubble flattens at full speed
+const JELLY_GAIN = 0.008 // how far the bubble lags behind the motion
+const JELLY_MAX = 0.035 // … at most, relative to the smaller stage side
+const BREATHE = 0.025 // zoom-out at full speed
+const TAP_SLOP = 7 // px
+const STAGGER_MS = 20
+const STAGGER_MAX_MS = 380
+const INTRO_MAX_CELLS = 8
+
+/** Where the non-flyer tiles sit, relative to the centre cell (c, r). */
+const SPECIAL_CELLS: Partial<Record<GalleryItemKind, [number, number]>> = {
+  teaser: [1, 0], // right next to the latest flyer
+  about: [-2, 1],
+  camp: [1, -2],
+}
+
+type Phase = 'grid' | 'row' | 'toGrid' | 'toRow'
+
+interface Pose {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+interface FlightItem {
+  item: number
+  from: Pose
+  to: Pose
+  t: Spring
+  delay: number
+  arc: number
+}
+
+interface Transition {
+  target: GalleryMode
+  focus: number
+  items: FlightItem[]
+  /** Copies (and special tiles) that only exist at the start: they pop away. */
+  dups: { item: number; pose: Pose }[]
+  elapsed: number
+  gridCam: [number, number]
+  rowX: number
+}
+
+interface Hit {
+  item: number
+  key: string
+}
+
+interface Drag {
+  id: number
+  startX: number
+  startY: number
+  startT: number
+  lastX: number
+  lastY: number
+  moved: boolean
+  wasMoving: boolean
+  hit: Hit | null
+  /** World point grabbed (grid) or world x grabbed (row). */
+  grabX: number
+  grabY: number
+  button: number
+  mods: boolean
+}
+
+export interface Marker {
+  item: number
+  el: HTMLElement
+}
+
+export class GalleryEngine {
+  private renderer: Renderer
+  private textures: TextureManager
+  private opts: EngineOptions
+  private cb: EngineCallbacks
+  private items: GalleryItem[]
+  private n: number
+
+  // Orders
+  private order: number[] // grid slot → item
+  private slotOf: number[] // item → grid slot
+  private rowItems: number[] // row index (newest first) → event item
+  private rowOf: number[] // item → row index (−1: not in the row)
+  private teaser: number
+
+  // Layout (CSS px)
+  private W = 1
+  private H = 1
+  private dpr = 1
+  private lowEnd: boolean
+  private cx = 0
+  private cy = 0
+  private tileW = 100
+  private tileH = 141
+  private lat!: Lattice
+  private rowW = 200
+  private rowH = 283
+  private rowCW = 220
+  private stride: number
+
+  // Motion state
+  private phase: Phase
+  private camX: Spring
+  private camY: Spring
+  private rowX: Spring
+  private rowRaw = 0 // un-rubber-banded row position during drags
+  private glide: { tx: number; ty: number } | null = null
+  private lensS: Spring
+  private offX: Spring
+  private offY: Spring
+  private zoom: Spring
+  private modeT: Spring
+  private intro: Spring[]
+  private texMix: Spring[]
+  private dupScale: Spring
+  private primary: Set<string> | null = null
+  private transition: Transition | null = null
+  private pendingFocus: number | null = null
+  private hoverKey: string | null = null
+  private hoverAmt: Spring
+  private hoverPrevKey: string | null = null
+  private hoverPrevAmt: Spring
+  private pressKey: string | null = null
+  private pressAmt: Spring
+  private smoothV: [number, number] = [0, 0]
+  private prevCam: [number, number] = [0, 0]
+  private lastGridCam: [number, number] = [0, 0]
+  private introStarted = false
+  private introDelays = new Map<number, number>()
+  private introClock = 0
+  private bornAt = performance.now()
+
+  // Googly eyes on the "what's next" tile
+  private pupils = [0, 0, 0, 0].map(
+    (_, i) =>
+      new Spring(
+        0,
+        i < 2 ? 150 : 120,
+        Spring.dampingFor(i < 2 ? 150 : 120, 0.26),
+        0.002,
+      ),
+  )
+  private blink = new Spring(0, 500, Spring.dampingFor(500, 0.9), 0.002)
+  private blinkTimer: ReturnType<typeof setTimeout> | null = null
+  private spinUntil = 0
+  private mouse: [number, number] | null = null
+  private teaserScreen: [number, number] | null = null
+
+  // Markers pointing at the special tiles
+  private markers: Marker[] = []
+  private markerMeta = new WeakMap<
+    HTMLElement,
+    { hw: number; hh: number; angle: number }
+  >()
+  private controls: HTMLElement | null = null
+  /** The flyer the row was centred on when we left the grid. */
+  private rowEntryFocus = -1
+  private interacted = false
+
+  // Bookkeeping
+  private drag: Drag | null = null
+  private tracker = new VelocityTracker()
+  private wheelTimer: ReturnType<typeof setTimeout> | null = null
+  private raf = 0
+  private lastTime = 0
+  private running = false
+  private destroyed = false
+  private firstFrameDone = false
+  private centerItem = -1
+  private settledItem = -1
+  private colors: EngineOptions['colors']
+  private resizeObserver: ResizeObserver
+  private dprQuery: MediaQueryList | null = null
+  private reduced: boolean
+
+  constructor(opts: EngineOptions) {
+    const renderer = Renderer.create(opts.canvas)
+    if (!renderer) throw new Error('WebGL2 unavailable')
+    this.renderer = renderer
+    this.opts = opts
+    this.cb = opts.callbacks
+    this.colors = opts.colors
+    this.reduced = opts.reducedMotion
+    this.items = opts.items
+    this.n = opts.items.length
+
+    // The lattice shape is fixed (poster ratio + gap), so the stride can be
+    // chosen up front, and with it the slots the special tiles are pinned to.
+    this.stride = chooseStride(this.n, (DIN + GAP) / (1 + GAP))
+    const pinned = new Map<number, number>()
+    opts.items.forEach((item, i) => {
+      const cell = SPECIAL_CELLS[item.kind]
+      if (cell) pinned.set(i, mod(cell[0] + this.stride * cell[1], this.n))
+    })
+    this.order = galleryOrder(this.n, opts.featured, opts.seed, pinned)
+    this.slotOf = new Array(this.n)
+    this.order.forEach((item, slot) => (this.slotOf[item] = slot))
+    this.rowItems = opts.items
+      .map((item, i) => ({ item, i }))
+      .filter(({ item }) => item.kind === 'event' && item.date)
+      .sort((a, b) => b.item.date!.localeCompare(a.item.date!)) // newest on the left
+      .map(({ i }) => i)
+    this.rowOf = new Array(this.n).fill(-1)
+    this.rowItems.forEach((item, k) => (this.rowOf[item] = k))
+    this.teaser = opts.items.findIndex((i) => i.kind === 'teaser')
+
+    this.phase = opts.mode
+    this.camX = new Spring(0, SNAP_K, this.snapDamping, 0.05)
+    this.camY = new Spring(0, SNAP_K, this.snapDamping, 0.05)
+    this.rowX = new Spring(0, SNAP_K, this.snapDamping, 0.05)
+    this.lensS = new Spring(
+      this.restS,
+      120,
+      Spring.dampingFor(120, 0.6),
+      0.0005,
+    )
+    this.offX = new Spring(0, 90, Spring.dampingFor(90, 0.65), 0.05)
+    this.offY = new Spring(0, 90, Spring.dampingFor(90, 0.65), 0.05)
+    this.zoom = new Spring(1, 160, Spring.dampingFor(160, 0.6), 0.0005)
+    this.modeT = new Spring(
+      opts.mode === 'row' ? 1 : 0,
+      140,
+      Spring.dampingFor(140, 0.8),
+      0.001,
+    )
+    this.dupScale = new Spring(1, 260, Spring.dampingFor(260, 0.55), 0.001)
+    this.hoverAmt = new Spring(0, 420, Spring.dampingFor(420, 0.5), 0.001)
+    this.hoverPrevAmt = new Spring(0, 420, Spring.dampingFor(420, 0.7), 0.001)
+    this.pressAmt = new Spring(0, 520, Spring.dampingFor(520, 0.6), 0.001)
+    const introK = 230
+    this.intro = opts.items.map(
+      () =>
+        new Spring(
+          this.reduced ? 1 : 0,
+          introK,
+          Spring.dampingFor(introK, 0.45),
+          0.001,
+        ),
+    )
+    this.texMix = opts.items.map(
+      () => new Spring(0, 200, Spring.dampingFor(200, 1), 0.002),
+    )
+    this.intro[opts.featured].set(1)
+
+    const coarse = matchMedia('(pointer: coarse)').matches
+    const nav = navigator as Navigator & { deviceMemory?: number }
+    // WebKit always reports 4 cores, so only trust a genuinely tiny count or
+    // Chromium's deviceMemory to flag a weak phone.
+    this.lowEnd =
+      coarse &&
+      ((nav.deviceMemory !== undefined && nav.deviceMemory <= 4) ||
+        (navigator.hardwareConcurrency ?? 8) < 4)
+
+    this.textures = new TextureManager(
+      renderer.gl,
+      opts.items.map((i) => i.cover ?? ''),
+      {
+        hiBudgetBytes: (coarse ? 40 : 120) * 1024 * 1024,
+        maxInflight: coarse ? 4 : 6,
+        onReady: () => this.wake(),
+      },
+    )
+
+    this.measure()
+    this.restore(opts.restore ?? null)
+    if (opts.anchorImage?.currentSrc && !opts.restore) {
+      this.textures.seed(opts.featured, opts.anchorImage.currentSrc)
+    }
+
+    this.bindInput()
+    this.resizeObserver = new ResizeObserver(this.onResize)
+    this.resizeObserver.observe(opts.stage)
+    this.watchDpr()
+    opts.canvas.addEventListener('webglcontextlost', this.onContextLost)
+    opts.canvas.addEventListener('webglcontextrestored', this.onContextRestored)
+    document.addEventListener('visibilitychange', this.onVisibility)
+    this.scheduleBlink()
+    this.wake()
+    if (process.env.NODE_ENV === 'development') {
+      ;(window as unknown as { __gallery?: GalleryEngine }).__gallery = this
+    }
+  }
+
+  /* ───────────────────────────── Public API ───────────────────────────── */
+
+  get mode(): GalleryMode {
+    return this.phase === 'row' || this.phase === 'toRow' ? 'row' : 'grid'
+  }
+
+  setMode(mode: GalleryMode) {
+    if (mode === this.mode) return
+    this.startTransition(mode)
+  }
+
+  setColors(colors: EngineOptions['colors']) {
+    this.colors = colors
+    this.wake()
+  }
+
+  /** Texture for a painted tile (about, camp, teaser). */
+  setPainted(item: number, canvas: HTMLCanvasElement) {
+    this.textures.setCustom(item, canvas)
+    this.wake()
+  }
+
+  /**
+   * DOM elements that float over the wall and point at items. `controls` is
+   * the bottom UI they must stay clear of.
+   */
+  setMarkers(markers: Marker[], controls?: HTMLElement | null) {
+    this.markers = markers
+    this.controls = controls ?? null
+    this.markerMeta = new WeakMap()
+    this.wake()
+  }
+
+  /** Redraw once (e.g. after the DOM around the wall changed size). */
+  refresh() {
+    this.markerMeta = new WeakMap()
+    this.wake()
+  }
+
+  /** Move by whole posters (keyboard). */
+  step(dx: number, dy: number) {
+    if (this.transition) return
+    this.clearWheelTimer()
+    this.glide = null
+    this.setSnapFeel('bouncy')
+    if (this.phase === 'row') {
+      const k = clamp(
+        Math.round(this.rowX.target / this.rowCW) + dx + dy,
+        0,
+        this.rowCount - 1,
+      )
+      this.springRowTo(k * this.rowCW)
+    } else {
+      const [c, r] = nearestCell(this.camX.target, this.camY.target, this.lat)
+      let target: [number, number]
+      if (dy === 0) {
+        target = cellCenter(c + dx, r, this.lat)
+      } else {
+        // Staggered rows: alternate half-steps so Down then Up returns home
+        // and a run of Downs zig-zags around a straight column.
+        const odd = r & 1
+        target =
+          dy > 0
+            ? cellCenter(c - odd, r + 1, this.lat)
+            : cellCenter(c + 1 - odd, r - 1, this.lat)
+      }
+      this.camX.target = target[0]
+      this.camY.target = target[1]
+    }
+    this.wake()
+  }
+
+  /**
+   * Spring the camera to an item (hidden index focus, marker taps).
+   * Returns false when the item isn't part of the current layout (the
+   * about/camp tiles aren't in the date row).
+   */
+  focusItem(item: number): boolean {
+    if (this.transition) {
+      this.pendingFocus = item
+      return this.mode === 'grid' || this.rowOf[item] >= 0
+    }
+    if (this.phase === 'row' && this.rowOf[item] < 0) return false
+    this.clearWheelTimer()
+    this.glide = null
+    this.setSnapFeel('bouncy')
+    if (this.phase === 'row') {
+      this.springRowTo(this.rowOf[item] * this.rowCW)
+    } else {
+      const [c, r] = nearestCopy(
+        this.slotOf[item],
+        this.camX.value,
+        this.camY.value,
+        this.lat,
+      )
+      const [x, y] = cellCenter(c, r, this.lat)
+      this.camX.target = x
+      this.camY.target = y
+    }
+    this.wake()
+    return true
+  }
+
+  /** On-screen rectangle of the centre poster at rest (for the focus ring). */
+  centerRect() {
+    const row = this.mode === 'row'
+    const w = (row ? this.rowW : this.tileW) * this.restS
+    const h = (row ? this.rowH : this.tileH) * this.restS
+    return { x: this.cx - w / 2, y: this.cy - h / 2, w, h }
+  }
+
+  snapshot(): GallerySnapshot {
+    const tr = this.transition
+    const gx = tr && tr.target === 'grid' ? tr.gridCam[0] : this.camX.target
+    const gy = tr && tr.target === 'grid' ? tr.gridCam[1] : this.camY.target
+    const rx = tr && tr.target === 'row' ? tr.rowX : this.rowX.target
+    return {
+      mode: this.mode,
+      gridCells: [gx / this.lat.cw, gy / this.lat.ch],
+      rowPos: rx / this.rowCW,
+    }
+  }
+
+  destroy() {
+    this.destroyed = true
+    cancelAnimationFrame(this.raf)
+    this.clearWheelTimer()
+    if (this.blinkTimer) clearTimeout(this.blinkTimer)
+    this.unbindInput()
+    this.resizeObserver.disconnect()
+    this.dprQuery?.removeEventListener('change', this.onDprChange)
+    this.opts.canvas.removeEventListener('webglcontextlost', this.onContextLost)
+    this.opts.canvas.removeEventListener(
+      'webglcontextrestored',
+      this.onContextRestored,
+    )
+    document.removeEventListener('visibilitychange', this.onVisibility)
+    this.textures.destroy()
+    this.renderer.destroy()
+  }
+
+  /* ─────────────────────────────── Layout ─────────────────────────────── */
+
+  private get restS() {
+    return this.reduced ? S0_REDUCED : S0
+  }
+
+  private get snapDamping() {
+    return Spring.dampingFor(SNAP_K, this.reduced ? 1 : SNAP_ZETA)
+  }
+
+  private get rowCount() {
+    return this.rowItems.length
+  }
+
+  private get rowMax() {
+    return Math.max(0, this.rowCount - 1) * this.rowCW
+  }
+
+  private onResize = () => {
+    this.measure()
+    this.cb.onLayout?.()
+    this.wake()
+  }
+
+  /** Re-measure when the window moves to a screen with another pixel ratio (or zoom). */
+  private watchDpr() {
+    this.dprQuery?.removeEventListener('change', this.onDprChange)
+    this.dprQuery = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
+    this.dprQuery.addEventListener('change', this.onDprChange)
+  }
+
+  private onDprChange = () => {
+    this.watchDpr()
+    this.onResize()
+  }
+
+  private measure() {
+    const stage = this.opts.stage.getBoundingClientRect()
+    const anchor = this.opts.anchor.getBoundingClientRect()
+    const prevCW = this.lat?.cw
+    const prevCH = this.lat?.ch
+    const prevRowCW = this.rowCW
+
+    this.dpr = Math.min(window.devicePixelRatio || 1, this.lowEnd ? 1.5 : 2)
+    this.W = Math.max(1, stage.width)
+    this.H = Math.max(1, stage.height)
+    this.cx = anchor.left - stage.left + anchor.width / 2
+    this.cy = anchor.top - stage.top + anchor.height / 2
+
+    this.tileW = Math.max(60, anchor.width / this.restS)
+    this.tileH = this.tileW * DIN
+    const cw = this.tileW * (1 + GAP)
+    const ch = this.tileH + this.tileW * GAP
+    this.lat = { n: this.n, stride: this.stride, cw, ch, shear: cw / 2 }
+
+    // Row: the centre poster takes most of the free height (or width on phones).
+    const freeH = 2 * Math.min(this.cy, this.H - this.cy)
+    const centreH = Math.min(freeH * 0.8, this.W * 0.7 * DIN)
+    this.rowH = centreH / this.restS
+    this.rowW = this.rowH / DIN
+    this.rowCW = this.rowW * (1 + ROW_GAP)
+
+    // Keep the same poster centred across resizes and rotations, including
+    // mid-glide and mid-drag.
+    if (prevCW && prevCH) {
+      const fx = cw / prevCW
+      const fy = ch / prevCH
+      const fr = this.rowCW / prevRowCW
+      const scale = (s: Spring, f: number) => {
+        s.value *= f
+        s.target *= f
+        s.velocity *= f
+      }
+      scale(this.camX, fx)
+      scale(this.camY, fy)
+      scale(this.rowX, fr)
+      this.rowRaw *= fr
+      this.lastGridCam = [this.lastGridCam[0] * fx, this.lastGridCam[1] * fy]
+      const row = this.phase === 'row'
+      this.prevCam = row
+        ? [this.prevCam[0] * fr, 0]
+        : [this.prevCam[0] * fx, this.prevCam[1] * fy]
+      if (this.glide) {
+        this.glide = row
+          ? { tx: this.glide.tx * fr, ty: 0 }
+          : { tx: this.glide.tx * fx, ty: this.glide.ty * fy }
+      }
+      if (this.drag) {
+        this.drag.grabX *= row ? fr : fx
+        this.drag.grabY *= row ? 1 : fy
+      }
+      if (this.transition) this.finishTransition(true)
+    }
+
+    this.renderer.resize(this.W, this.H, this.dpr)
+  }
+
+  private lens(): Lens {
+    return {
+      s: Math.max(1, this.lensS.value),
+      lx: Math.max(this.cx, this.W - this.cx) * LENS_NORM,
+      ly: Math.max(this.cy, this.H - this.cy) * LENS_NORM,
+      mode: clamp(this.modeT.value, 0, 1),
+    }
+  }
+
+  private restore(snap: GallerySnapshot | null) {
+    let centre = this.opts.featured
+    let k = Math.max(0, this.rowOf[this.opts.featured])
+    if (snap) {
+      const [c, r] = nearestCell(
+        snap.gridCells[0] * this.lat.cw,
+        snap.gridCells[1] * this.lat.ch,
+        this.lat,
+      )
+      const [x, y] = cellCenter(c, r, this.lat)
+      this.camX.set(x)
+      this.camY.set(y)
+      this.lastGridCam = [x, y]
+      if (snap.mode === 'row')
+        k = clamp(Math.round(snap.rowPos), 0, this.rowCount - 1)
+      if (this.phase === 'grid') centre = this.order[cellItem(c, r, this.lat)]
+    }
+    this.rowX.set(k * this.rowCW)
+    if (this.phase === 'row') centre = this.rowItems[k]
+    // The poster we land on is there from the first frame; the rest pop in.
+    this.intro[centre].set(1)
+    this.rowRaw = this.rowX.value
+    this.modeT.set(this.phase === 'row' ? 1 : 0)
+    this.prevCam = this.camPos()
+  }
+
+  /* ───────────────────────────── Hit testing ──────────────────────────── */
+
+  /** Screen point (relative to the stage) → view point (before lens), or null past the horizon. */
+  private screenToView(sx: number, sy: number): [number, number] | null {
+    const ox = this.offX.value
+    const oy = this.offY.value
+    const inv = lensInverse(sx - this.cx - ox, sy - this.cy - oy, this.lens())
+    if (!inv) return null
+    return [inv[0] + ox, inv[1] + oy]
+  }
+
+  /** View point (before lens) → screen point (relative to the stage). */
+  private viewToScreen(vx: number, vy: number): [number, number] {
+    const ox = this.offX.value
+    const oy = this.offY.value
+    const [sx, sy] = lensForward(vx - ox, vy - oy, this.lens())
+    return [this.cx + ox + sx, this.cy + oy + sy]
+  }
+
+  private hitTest(sx: number, sy: number): Hit | null {
+    if (this.transition) return null
+    const v = this.screenToView(sx, sy)
+    if (!v) return null
+    const z = this.zoom.value
+    if (this.phase === 'row') {
+      const wx = this.rowX.value + v[0] / z
+      const k = Math.round(wx / this.rowCW)
+      if (k < 0 || k >= this.rowCount) return null
+      if (Math.abs(wx - k * this.rowCW) > this.rowW / 2) return null
+      if (Math.abs(v[1] / z) > this.rowH / 2) return null
+      return { item: this.rowItems[k], key: `r${k}` }
+    }
+    const wx = this.camX.value + v[0] / z
+    const wy = this.camY.value + v[1] / z
+    // Gaps are narrower than half a cell, so a point on a poster is in exactly
+    // this row and column (nearest-centre would miss the staggered corners).
+    const r = Math.round(wy / this.lat.ch)
+    const c = Math.round((wx - r * this.lat.shear) / this.lat.cw)
+    const [x, y] = cellCenter(c, r, this.lat)
+    if (Math.abs(wx - x) > this.tileW / 2 || Math.abs(wy - y) > this.tileH / 2)
+      return null
+    return { item: this.order[cellItem(c, r, this.lat)], key: `${c},${r}` }
+  }
+
+  /* ──────────────────────────────── Input ─────────────────────────────── */
+
+  private bindInput() {
+    const el = this.opts.stage
+    el.addEventListener('pointerdown', this.onPointerDown)
+    el.addEventListener('pointermove', this.onPointerMove)
+    el.addEventListener('pointerup', this.onPointerUp)
+    el.addEventListener('pointercancel', this.onPointerCancel)
+    el.addEventListener('pointerleave', this.onPointerLeave)
+    el.addEventListener('wheel', this.onWheel, { passive: false })
+    el.addEventListener('keydown', this.onKeyDown)
+    el.addEventListener('contextmenu', this.onContextMenu)
+  }
+
+  private unbindInput() {
+    const el = this.opts.stage
+    el.removeEventListener('pointerdown', this.onPointerDown)
+    el.removeEventListener('pointermove', this.onPointerMove)
+    el.removeEventListener('pointerup', this.onPointerUp)
+    el.removeEventListener('pointercancel', this.onPointerCancel)
+    el.removeEventListener('pointerleave', this.onPointerLeave)
+    el.removeEventListener('wheel', this.onWheel)
+    el.removeEventListener('keydown', this.onKeyDown)
+    el.removeEventListener('contextmenu', this.onContextMenu)
+  }
+
+  private local(e: { clientX: number; clientY: number }): [number, number] {
+    const r = this.opts.stage.getBoundingClientRect()
+    return [e.clientX - r.left, e.clientY - r.top]
+  }
+
+  private clearWheelTimer() {
+    if (this.wheelTimer) {
+      clearTimeout(this.wheelTimer)
+      this.wheelTimer = null
+    }
+  }
+
+  private firstInteraction() {
+    if (this.interacted) return
+    this.interacted = true
+    this.cb.onFirstInteraction?.()
+  }
+
+  private onContextMenu = (e: Event) => {
+    // Long-press on touch would otherwise open the image menu mid-drag.
+    if (this.drag) e.preventDefault()
+  }
+
+  private onPointerDown = (e: PointerEvent) => {
+    if (this.drag || this.transition) return
+    if ((e.target as Element | null)?.closest?.('a,button,[data-gallery-ui]'))
+      return
+    if (e.button !== 0 && e.button !== 1) return
+    if (e.pointerType === 'mouse' && e.button === 1) e.preventDefault() // no autoscroll
+    this.clearWheelTimer()
+    this.firstInteraction()
+    const [x, y] = this.local(e)
+    const speed = Math.hypot(this.smoothV[0], this.smoothV[1])
+    const wasMoving = !!this.glide || speed > 120
+    this.stopMotion()
+    const hit = this.hitTest(x, y)
+    const v = this.screenToView(x, y) ?? [0, 0]
+    const z = this.zoom.value
+    if (this.phase === 'row')
+      this.rowRaw = rubberUnclamp(this.rowX.value, 0, this.rowMax, this.W)
+    this.drag = {
+      id: e.pointerId,
+      startX: x,
+      startY: y,
+      startT: e.timeStamp,
+      lastX: x,
+      lastY: y,
+      moved: false,
+      wasMoving,
+      hit,
+      grabX: (this.phase === 'row' ? this.rowRaw : this.camX.value) + v[0] / z,
+      grabY: this.camY.value + v[1] / z,
+      button: e.button,
+      mods: e.metaKey || e.ctrlKey || e.shiftKey,
+    }
+    this.tracker.reset()
+    this.tracker.add(e.timeStamp, ...this.camPos())
+    this.opts.stage.setPointerCapture?.(e.pointerId)
+    if (hit && !wasMoving) {
+      this.pressKey = hit.key
+      this.pressAmt.target = 1
+    }
+    this.zoom.target = 0.985
+    this.wake()
+  }
+
+  private onPointerMove = (e: PointerEvent) => {
+    const [x, y] = this.local(e)
+    const d = this.drag
+    if (e.pointerType === 'mouse') {
+      this.mouse = [x, y]
+      if (this.teaser >= 0 && this.teaserScreen) this.wake() // the eyes follow you
+    }
+    if (!d) {
+      if (e.pointerType === 'mouse') this.updateHover(x, y)
+      return
+    }
+    if (e.pointerId !== d.id) return
+    if (!d.moved && Math.hypot(x - d.startX, y - d.startY) > TAP_SLOP) {
+      d.moved = true
+      this.pressAmt.target = 0
+      this.setHover(null)
+    }
+    d.lastX = x
+    d.lastY = y
+    if (d.button !== 0) return
+    this.applyDrag(x, y)
+    this.tracker.add(e.timeStamp, ...this.camPos())
+    this.wake()
+  }
+
+  /** Keep the grabbed point under the pointer (also re-applied every frame while the lens wobbles). */
+  private applyDrag(x: number, y: number) {
+    const d = this.drag!
+    const v = this.screenToView(x, y)
+    if (!v) return
+    const z = this.zoom.value
+    if (this.phase === 'row') {
+      this.rowRaw = d.grabX - v[0] / z
+      this.rowX.set(rubberClamp(this.rowRaw, 0, this.rowMax, this.W))
+    } else if (this.phase === 'grid') {
+      this.camX.set(d.grabX - v[0] / z)
+      this.camY.set(d.grabY - v[1] / z)
+    }
+  }
+
+  private onPointerUp = (e: PointerEvent) => {
+    const d = this.drag
+    if (!d || e.pointerId !== d.id) return
+    this.drag = null
+    this.opts.stage.releasePointerCapture?.(e.pointerId)
+    this.zoom.target = 1
+    this.pressAmt.target = 0
+    const tap = !d.moved && !d.wasMoving && e.timeStamp - d.startT < 600
+    if (tap && d.hit) {
+      const newTab = d.button === 1 || d.mods
+      if (d.hit.item === this.teaser && !newTab) this.spinEyes()
+      this.cb.onActivate?.(d.hit.item, { newTab })
+      this.snapNearest(0, 0, 'soft')
+    } else {
+      const [vx, vy] = this.tracker.velocity(e.timeStamp)
+      this.release(vx, vy)
+    }
+    if (e.pointerType === 'mouse') this.updateHover(...this.local(e))
+    this.wake()
+  }
+
+  private onPointerCancel = (e: PointerEvent) => {
+    const d = this.drag
+    if (!d || e.pointerId !== d.id) return
+    this.drag = null
+    this.zoom.target = 1
+    this.pressAmt.target = 0
+    this.snapNearest(0, 0, 'soft')
+    this.wake()
+  }
+
+  private onPointerLeave = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return
+    this.mouse = null
+    if (!this.drag) this.setHover(null)
+    this.wake()
+  }
+
+  private onWheel = (e: WheelEvent) => {
+    if (e.ctrlKey) return // pinch / ctrl+wheel: leave browser zoom alone
+    e.preventDefault()
+    if (this.transition || this.drag) return
+    this.firstInteraction()
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.H : 1
+    let dx = e.deltaX * unit
+    let dy = e.deltaY * unit
+    if (e.shiftKey && !dx) {
+      dx = dy
+      dy = 0
+    }
+    const k = Math.max(1, this.lensS.value) * this.zoom.value
+    this.glide = null
+    if (this.phase === 'row') {
+      this.rowRaw =
+        rubberUnclamp(this.rowX.value, 0, this.rowMax, this.W) + (dx + dy) / k
+      this.rowX.set(rubberClamp(this.rowRaw, 0, this.rowMax, this.W))
+    } else {
+      this.camX.set(this.camX.value + dx / k)
+      this.camY.set(this.camY.value + dy / k)
+    }
+    this.setHover(null)
+    // Scrolling is free; only once the scrolling stops do we ease (gently,
+    // no bounce) onto the nearest poster.
+    this.clearWheelTimer()
+    this.wheelTimer = setTimeout(() => {
+      this.wheelTimer = null
+      if (
+        this.phase === 'row' &&
+        (this.rowX.value < 0 || this.rowX.value > this.rowMax)
+      ) {
+        this.snapNearest(0, 0, 'bouncy') // pulled past the end: spring back
+      } else {
+        this.snapNearest(0, 0, 'soft')
+      }
+      this.wake()
+    }, WHEEL_SNAP_MS)
+    this.wake()
+  }
+
+  private onKeyDown = (e: KeyboardEvent) => {
+    const keys: Record<string, [number, number]> = {
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
+    }
+    if (keys[e.key]) {
+      e.preventDefault()
+      this.firstInteraction()
+      const [dx, dy] = keys[e.key]
+      this.step(dx, dy)
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      if (e.target !== this.opts.stage || this.centerItem < 0) return
+      e.preventDefault()
+      const newTab = e.metaKey || e.ctrlKey
+      if (this.centerItem === this.teaser && !newTab) this.spinEyes()
+      this.cb.onActivate?.(this.centerItem, { newTab })
+    } else if (this.phase === 'row' && (e.key === 'Home' || e.key === 'End')) {
+      e.preventDefault()
+      this.clearWheelTimer()
+      this.glide = null
+      this.setSnapFeel('bouncy')
+      this.springRowTo(e.key === 'Home' ? 0 : this.rowMax)
+      this.wake()
+    }
+  }
+
+  private updateHover(x: number, y: number) {
+    const hit = this.hitTest(x, y)
+    this.opts.stage.style.cursor = this.drag
+      ? 'grabbing'
+      : hit
+        ? 'pointer'
+        : 'grab'
+    this.setHover(hit?.key ?? null)
+  }
+
+  private setHover(key: string | null) {
+    if (key === this.hoverKey) return
+    if (this.hoverKey) {
+      this.hoverPrevKey = this.hoverKey
+      this.hoverPrevAmt.set(this.hoverAmt.value)
+      this.hoverPrevAmt.velocity = this.hoverAmt.velocity
+      this.hoverPrevAmt.target = 0
+    }
+    this.hoverKey = key
+    this.hoverAmt.set(0)
+    this.hoverAmt.target = key ? 1 : 0
+    this.wake()
+  }
+
+  /* ─────────────────────────────── Motion ─────────────────────────────── */
+
+  private camPos(): [number, number] {
+    return this.phase === 'row'
+      ? [this.rowX.value, 0]
+      : [this.camX.value, this.camY.value]
+  }
+
+  private stopMotion() {
+    this.glide = null
+    for (const s of [this.camX, this.camY, this.rowX]) s.set(s.value)
+  }
+
+  /** Bouncy landings after flings and key presses; a soft ease after scrolling. */
+  private setSnapFeel(feel: 'bouncy' | 'soft') {
+    const k = feel === 'soft' ? SOFT_K : SNAP_K
+    const c =
+      feel === 'soft' ? Spring.dampingFor(SOFT_K, SOFT_ZETA) : this.snapDamping
+    for (const s of [this.camX, this.camY, this.rowX]) {
+      s.stiffness = k
+      s.damping = c
+    }
+  }
+
+  private springRowTo(x: number) {
+    this.rowX.target = clamp(x, 0, this.rowMax)
+    this.rowRaw = this.rowX.target
+  }
+
+  /** Let go with velocity (world px/s): glide, then land on a poster with a bounce. */
+  private release(vx: number, vy: number) {
+    const speed = Math.hypot(vx, vy)
+    if (this.phase === 'row') {
+      const x = this.rowX.value
+      if (x < 0 || x > this.rowMax) {
+        // Overscrolled: bounce back from the end of the timeline.
+        this.setSnapFeel('bouncy')
+        this.rowX.velocity = vx
+        this.springRowTo(x < 0 ? 0 : this.rowMax)
+        return
+      }
+      if (Math.abs(vx) < 80) return this.snapNearest(vx, 0, 'soft')
+      const k = clamp(
+        Math.round((x + vx * GLIDE_TAU) / this.rowCW),
+        0,
+        this.rowCount - 1,
+      )
+      this.glide = { tx: k * this.rowCW, ty: 0 }
+      return
+    }
+    if (speed < 80) return this.snapNearest(vx, vy, 'soft')
+    const [c, r] = nearestCell(
+      this.camX.value + vx * GLIDE_TAU,
+      this.camY.value + vy * GLIDE_TAU,
+      this.lat,
+    )
+    const [tx, ty] = cellCenter(c, r, this.lat)
+    this.glide = { tx, ty }
+  }
+
+  private snapNearest(vx: number, vy: number, feel: 'bouncy' | 'soft') {
+    this.setSnapFeel(feel)
+    if (this.phase === 'row') {
+      const k = clamp(
+        Math.round(this.rowX.value / this.rowCW),
+        0,
+        this.rowCount - 1,
+      )
+      this.rowX.velocity = vx
+      this.springRowTo(k * this.rowCW)
+    } else if (this.phase === 'grid') {
+      const [c, r] = nearestCell(this.camX.value, this.camY.value, this.lat)
+      const [x, y] = cellCenter(c, r, this.lat)
+      this.camX.velocity = vx
+      this.camY.velocity = vy
+      this.camX.target = x
+      this.camY.target = y
+    }
+  }
+
+  private stepGlide(dt: number) {
+    const g = this.glide
+    if (!g) return
+    const f = 1 - Math.exp(-dt / GLIDE_TAU)
+    const row = this.phase === 'row'
+    const x0 = row ? this.rowX.value : this.camX.value
+    const y0 = row ? 0 : this.camY.value
+    const x = x0 + (g.tx - x0) * f
+    const y = y0 + (g.ty - y0) * f
+    const remaining = Math.hypot(g.tx - x, g.ty - y)
+    const zone = (row ? this.rowCW : this.lat.cw) * 0.32
+    if (row) {
+      this.rowX.set(x)
+      this.rowRaw = x
+    } else {
+      this.camX.set(x)
+      this.camY.set(y)
+    }
+    if (remaining < zone) {
+      // Hand over to the spring for a bouncy landing.
+      const vx = (g.tx - x) / GLIDE_TAU
+      const vy = (g.ty - y) / GLIDE_TAU
+      this.glide = null
+      this.setSnapFeel('bouncy')
+      if (row) {
+        this.rowX.velocity = vx
+        this.springRowTo(g.tx)
+      } else {
+        this.camX.velocity = vx
+        this.camY.velocity = vy
+        this.camX.target = g.tx
+        this.camY.target = g.ty
+      }
+    }
+  }
+
+  /* ───────────────────────────── Googly eyes ──────────────────────────── */
+
+  private spinEyes() {
+    this.spinUntil = performance.now() + 900
+    this.pressAmt.velocity -= 6 // a little jiggle
+    this.wake()
+  }
+
+  private scheduleBlink() {
+    if (this.teaser < 0 || this.reduced) return
+    if (this.blinkTimer) clearTimeout(this.blinkTimer)
+    this.blinkTimer = setTimeout(
+      () => {
+        this.blinkTimer = null
+        if (this.teaserScreen && !document.hidden) {
+          this.blink.target = 1
+          this.wake()
+        }
+        this.scheduleBlink()
+      },
+      2200 + Math.random() * 4200,
+    )
+  }
+
+  private stepEyes(dt: number) {
+    if (this.teaser < 0) return
+    if (this.blink.target === 1 && this.blink.value > 0.92)
+      this.blink.target = 0
+    this.blink.step(dt)
+    let tx = 0
+    let ty = 0
+    const now = performance.now()
+    if (now < this.spinUntil) {
+      // Round and round they go.
+      const a = ((this.spinUntil - now) / 900) * Math.PI * 4
+      tx = Math.cos(a)
+      ty = Math.sin(a)
+    } else if (this.mouse && this.teaserScreen) {
+      const dx = this.mouse[0] - this.teaserScreen[0]
+      const dy = this.mouse[1] - this.teaserScreen[1]
+      const d = Math.hypot(dx, dy) || 1
+      const m = Math.min(1, d / 160)
+      tx = (dx / d) * m
+      ty = (dy / d) * m
+    }
+    // The pupils lag behind the wall's motion, like real googly eyes.
+    tx -= clamp(this.smoothV[0] / 1800, -1, 1)
+    ty -= clamp(this.smoothV[1] / 1800, -1, 1)
+    const len = Math.hypot(tx, ty)
+    if (len > 1) {
+      tx /= len
+      ty /= len
+    }
+    const [lx, ly, rx, ry] = this.pupils
+    lx.target = tx
+    ly.target = ty
+    rx.target = tx
+    ry.target = ty
+    for (const s of this.pupils) s.step(dt)
+  }
+
+  private eyesFor(item: number): DrawTile['eyes'] {
+    if (item !== this.teaser) return undefined
+    const p = this.pupils.map((s) => clamp(s.value, -1, 1))
+    const fit = (x: number, y: number): [number, number] => {
+      const l = Math.hypot(x, y)
+      return l > 1 ? [x / l, y / l] : [x, y]
+    }
+    const [lx, ly] = fit(p[0], p[1])
+    const [rx, ry] = fit(p[2], p[3])
+    return [lx, ly, rx, ry, clamp(this.blink.value, 0, 1)]
+  }
+
+  /* ───────────────────────────── Transitions ──────────────────────────── */
+
+  /** Pose of every item that exists in the current layout (specials aren't in the row). */
+  private currentPoses(): (Pose | undefined)[] {
+    const poses: (Pose | undefined)[] = new Array(this.n)
+    const t = this.transition
+    if (t) {
+      for (const f of t.items) poses[f.item] = this.flightPose(f).pose
+      return poses
+    }
+    if (this.phase === 'row') {
+      this.rowItems.forEach((item, k) => {
+        poses[item] = {
+          x: k * this.rowCW - this.rowX.value,
+          y: 0,
+          w: this.rowW,
+          h: this.rowH,
+        }
+      })
+    } else {
+      const cx = this.camX.value
+      const cy = this.camY.value
+      for (let slot = 0; slot < this.n; slot++) {
+        const [c, r] = nearestCopy(slot, cx, cy, this.lat)
+        const [x, y] = cellCenter(c, r, this.lat)
+        poses[this.order[slot]] = {
+          x: x - cx,
+          y: y - cy,
+          w: this.tileW,
+          h: this.tileH,
+        }
+      }
+    }
+    return poses
+  }
+
+  /** Where the camera lands for a target mode, keeping `focus` in the centre. */
+  private landing(target: GalleryMode, focus: number) {
+    if (target === 'row') {
+      return {
+        rowX: Math.max(0, this.rowOf[focus]) * this.rowCW,
+        gridCam: [this.lastGridCam[0], this.lastGridCam[1]] as [number, number],
+      }
+    }
+    // Back from the row without having moved: land exactly where we left,
+    // even if that was an about/camp tile next to this flyer.
+    if (focus === this.rowEntryFocus) {
+      return {
+        rowX: this.rowX.value,
+        gridCam: [this.lastGridCam[0], this.lastGridCam[1]] as [number, number],
+      }
+    }
+    const [c, r] = nearestCopy(
+      this.slotOf[focus],
+      this.lastGridCam[0],
+      this.lastGridCam[1],
+      this.lat,
+    )
+    return { rowX: this.rowX.value, gridCam: cellCenter(c, r, this.lat) }
+  }
+
+  private startTransition(target: GalleryMode) {
+    this.stopMotion()
+    this.clearWheelTimer()
+    this.drag = null
+    this.setHover(null)
+    const from = this.currentPoses()
+
+    // The flyer nearest the centre stays put; everything else re-forms around it.
+    let focus = this.rowItems[0]
+    let best = Infinity
+    from.forEach((p, i) => {
+      if (!p || this.rowOf[i] < 0) return
+      const d = Math.hypot(p.x, p.y)
+      if (d < best) {
+        best = d
+        focus = i
+      }
+    })
+
+    if (this.phase === 'grid') {
+      const [c, r] = nearestCell(this.camX.value, this.camY.value, this.lat)
+      this.lastGridCam = cellCenter(c, r, this.lat)
+      this.rowEntryFocus = focus
+    }
+    const { rowX, gridCam } = this.landing(target, focus)
+    const to: (Pose | undefined)[] = new Array(this.n)
+    if (target === 'row') {
+      this.rowItems.forEach((item, k) => {
+        to[item] = {
+          x: k * this.rowCW - rowX,
+          y: 0,
+          w: this.rowW,
+          h: this.rowH,
+        }
+      })
+    } else {
+      for (let slot = 0; slot < this.n; slot++) {
+        const [c, r] = nearestCopy(slot, gridCam[0], gridCam[1], this.lat)
+        const [x, y] = cellCenter(c, r, this.lat)
+        to[this.order[slot]] = {
+          x: x - gridCam[0],
+          y: y - gridCam[1],
+          w: this.tileW,
+          h: this.tileH,
+        }
+      }
+    }
+
+    // Duplicate copies and the special tiles pop away (and keep popping if reversed).
+    let dups: Transition['dups'] = this.transition?.dups ?? []
+    if (!this.transition && this.phase === 'grid') {
+      dups = []
+      const primaries = new Set<string>()
+      from.forEach((p, i) => {
+        if (p && to[i]) primaries.add(`${Math.round(p.x)},${Math.round(p.y)}`)
+      })
+      for (const tile of this.gridTiles(1, true)) {
+        if (!primaries.has(`${Math.round(tile.x)},${Math.round(tile.y)}`)) {
+          dups.push({
+            item: tile.item,
+            pose: { x: tile.x, y: tile.y, w: this.tileW, h: this.tileH },
+          })
+        }
+      }
+      this.dupScale.set(1)
+      this.dupScale.target = 0
+    }
+
+    const flying = from
+      .map((p, i) => ({ i, p, q: to[i] }))
+      .filter((f): f is { i: number; p: Pose; q: Pose } => !!f.p && !!f.q)
+    const rank = new Map(
+      flying
+        .slice()
+        .sort((a, b) => Math.hypot(a.p.x, a.p.y) - Math.hypot(b.p.x, b.p.y))
+        .map((f, k) => [f.i, k]),
+    )
+
+    const k = 170
+    const items: FlightItem[] = flying.map(({ i, p, q }) => ({
+      item: i,
+      from: p,
+      to: q,
+      t: new Spring(0, k, Spring.dampingFor(k, this.reduced ? 1 : 0.62), 0.001),
+      delay: this.reduced
+        ? 0
+        : Math.min(rank.get(i)! * STAGGER_MS, STAGGER_MAX_MS) / 1000,
+      arc: this.reduced ? 0 : (i % 2 ? 1 : -1) * (0.08 + ((i * 37) % 10) / 100),
+    }))
+    items.forEach((f) => (f.t.target = 1))
+    this.transition = { target, focus, items, dups, elapsed: 0, gridCam, rowX }
+    this.phase = target === 'row' ? 'toRow' : 'toGrid'
+    this.modeT.target = target === 'row' ? 1 : 0
+    this.primary = null
+    this.wake()
+  }
+
+  private flightPose(f: FlightItem): { pose: Pose; scale: number } {
+    const t = f.t.value
+    const a = f.from
+    const b = f.to
+    const x = a.x + (b.x - a.x) * t
+    const y = a.y + (b.y - a.y) * t
+    // A little hop sideways, and a squeeze mid-flight: bubbles, not boxes.
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const len = Math.hypot(dx, dy) || 1
+    const hop = Math.sin(Math.PI * clamp(t, 0, 1))
+    const lift = hop * f.arc * Math.min(len, this.tileH * 2.5)
+    return {
+      pose: {
+        x: x + (-dy / len) * lift,
+        y: y + (dx / len) * lift,
+        w: a.w + (b.w - a.w) * t,
+        h: a.h + (b.h - a.h) * t,
+      },
+      scale: 1 - (this.reduced ? 0 : 0.12) * hop,
+    }
+  }
+
+  private stepTransition(dt: number) {
+    const tr = this.transition
+    if (!tr) return
+    tr.elapsed += dt
+    let done = true
+    for (const f of tr.items) {
+      if (tr.elapsed >= f.delay) f.t.step(dt)
+      if (!(f.t.atRest && Math.abs(f.t.value - 1) < 0.002)) done = false
+    }
+    if (done) this.finishTransition(false)
+  }
+
+  /** Land the transition. `recompute`: after a resize, re-derive the landing in the new units. */
+  private finishTransition(recompute: boolean) {
+    const tr = this.transition
+    if (!tr) return
+    this.transition = null
+    const { rowX, gridCam } = recompute ? this.landing(tr.target, tr.focus) : tr
+    if (tr.target === 'row') {
+      this.phase = 'row'
+      this.rowX.set(rowX)
+      this.rowRaw = rowX
+      this.dupScale.set(0)
+    } else {
+      this.phase = 'grid'
+      this.camX.set(gridCam[0])
+      this.camY.set(gridCam[1])
+      this.lastGridCam = [gridCam[0], gridCam[1]]
+      // Flyers that flew back are in place; copies and special tiles pop in.
+      this.primary = new Set()
+      for (let slot = 0; slot < this.n; slot++) {
+        if (this.rowOf[this.order[slot]] < 0) continue
+        const [c, r] = nearestCopy(slot, gridCam[0], gridCam[1], this.lat)
+        this.primary.add(`${c},${r}`)
+      }
+      this.dupScale.set(0)
+      this.dupScale.target = 1
+    }
+    this.modeT.target = tr.target === 'row' ? 1 : 0
+    if (recompute) this.modeT.set(this.modeT.target)
+    this.prevCam = this.camPos()
+    this.cb.onModeSettled?.(tr.target)
+    if (this.pendingFocus !== null) {
+      const item = this.pendingFocus
+      this.pendingFocus = null
+      this.focusItem(item)
+    }
+  }
+
+  /* ───────────────────────────── Frame loop ───────────────────────────── */
+
+  private wake = () => {
+    if (this.running || this.destroyed || document.hidden) return
+    this.running = true
+    this.lastTime = performance.now()
+    this.raf = requestAnimationFrame(this.tick)
+  }
+
+  private tick = (now: number) => {
+    if (this.destroyed) return
+    const dt = Math.min(Math.max((now - this.lastTime) / 1000, 0), 1 / 20)
+    this.lastTime = now
+
+    this.stepGlide(dt)
+    this.camX.step(dt)
+    this.camY.step(dt)
+    this.rowX.step(dt)
+    this.stepTransition(dt)
+
+    // How fast is the wall moving? Drives the jelly: the bubble flattens a
+    // little and lags behind while flinging, then settles when it lands.
+    // (Not during grid↔row flights: the camera switches coordinate systems there.)
+    const cam = this.camPos()
+    if (dt > 0) {
+      const f = 1 - Math.exp(-dt / 0.06)
+      let vx = 0
+      let vy = 0
+      if (!this.transition) {
+        const z = this.zoom.value
+        vx = ((cam[0] - this.prevCam[0]) / dt) * z
+        vy = ((cam[1] - this.prevCam[1]) / dt) * z
+      }
+      this.smoothV[0] += (vx - this.smoothV[0]) * f
+      this.smoothV[1] += (vy - this.smoothV[1]) * f
+    }
+    this.prevCam = cam
+    const speed = Math.hypot(this.smoothV[0], this.smoothV[1])
+    const energy = this.reduced ? 0 : Math.min(1, speed / 2600)
+    this.lensS.target = this.restS - LENS_FLEX * energy
+    if (!this.drag) this.zoom.target = 1 - BREATHE * energy
+    const maxOff = this.reduced ? 0 : Math.min(this.W, this.H) * JELLY_MAX
+    this.offX.target = clamp(this.smoothV[0] * JELLY_GAIN, -maxOff, maxOff)
+    this.offY.target = clamp(this.smoothV[1] * JELLY_GAIN, -maxOff, maxOff)
+
+    const feel = this.feelSprings
+    for (const s of feel) s.step(dt)
+    if (this.introStarted) {
+      this.introClock += dt
+      for (const [item, delay] of this.introDelays) {
+        if (this.introClock >= delay) {
+          this.intro[item].target = 1
+          this.introDelays.delete(item)
+        }
+      }
+    }
+    for (const s of this.intro) s.step(dt)
+    for (const s of this.texMix) s.step(dt)
+    if (this.primary && this.dupScale.atRest && this.dupScale.value >= 0.999)
+      this.primary = null
+    this.stepEyes(dt)
+
+    // The lens just moved under a resting finger: keep the grabbed poster glued to it.
+    if (this.drag && this.drag.moved && this.drag.button === 0) {
+      this.applyDrag(this.drag.lastX, this.drag.lastY)
+    }
+
+    // Build and draw this frame.
+    this.textures.beginFrame()
+    const tiles = this.buildTiles()
+    const changed = this.textures.update()
+    for (let i = 0; i < this.n; i++) {
+      if (this.textures.get(i) && this.texMix[i].target === 0) {
+        this.texMix[i].target = 1
+        if (this.reduced || this.intro[i].value >= 1) this.texMix[i].set(1)
+      }
+    }
+    this.startIntroWhenReady()
+    this.renderer.draw(this.frameParams(), tiles, (i) => this.textures.get(i))
+    this.updateMarkers()
+
+    if (!this.firstFrameDone && this.textures.get(this.centerOrFeatured())) {
+      this.firstFrameDone = true
+      this.cb.onFirstFrame?.()
+    }
+    this.reportCenter()
+
+    const keepGoing =
+      feel.some((s) => !s.atRest) ||
+      this.intro.some((s) => !s.atRest) ||
+      this.texMix.some((s) => !s.atRest) ||
+      (this.teaserScreen !== null &&
+        (this.pupils.some((s) => !s.atRest) ||
+          !this.blink.atRest ||
+          now < this.spinUntil)) ||
+      !this.camX.atRest ||
+      !this.camY.atRest ||
+      !this.rowX.atRest ||
+      !!this.glide ||
+      !!this.transition ||
+      !!this.drag ||
+      speed > 1 ||
+      changed ||
+      this.textures.hasUploads ||
+      !this.introStarted ||
+      this.introDelays.size > 0
+    if (keepGoing) {
+      this.raf = requestAnimationFrame(this.tick)
+    } else {
+      this.running = false
+    }
+  }
+
+  private get feelSprings() {
+    return [
+      this.lensS,
+      this.offX,
+      this.offY,
+      this.zoom,
+      this.modeT,
+      this.dupScale,
+      this.hoverAmt,
+      this.hoverPrevAmt,
+      this.pressAmt,
+    ]
+  }
+
+  private centerOrFeatured() {
+    return this.centerItem >= 0 ? this.centerItem : this.opts.featured
+  }
+
+  private startIntroWhenReady() {
+    if (this.introStarted) return
+    // Pop the wall in once the centre poster is there (or after a short wait).
+    const ready = !!this.textures.get(this.centerOrFeatured())
+    const waited = performance.now() - this.bornAt > 900
+    if (!ready && !waited) return
+    this.introStarted = true
+    this.introClock = 0
+    const cx = this.camX.value
+    const cy = this.camY.value
+    for (let slot = 0; slot < this.n; slot++) {
+      const item = this.order[slot]
+      if (this.intro[item].value >= 1) continue
+      let d: number
+      if (this.phase === 'row') {
+        d =
+          Math.abs(
+            Math.max(0, this.rowOf[item]) * this.rowCW - this.rowX.value,
+          ) / this.rowCW
+      } else {
+        const [c, r] = nearestCopy(slot, cx, cy, this.lat)
+        const [x, y] = cellCenter(c, r, this.lat)
+        d = Math.hypot((x - cx) / this.lat.cw, (y - cy) / this.lat.ch)
+      }
+      this.introDelays.set(item, 0.08 + Math.min(d, INTRO_MAX_CELLS) * 0.07)
+    }
+  }
+
+  private frameParams(): FrameParams {
+    const lens = this.lens()
+    return {
+      cx: this.cx,
+      cy: this.cy,
+      offX: this.offX.value,
+      offY: this.offY.value,
+      lx: lens.lx,
+      ly: lens.ly,
+      s: lens.s,
+      mode: lens.mode,
+      fog: this.reduced ? 0.35 : 0.55,
+      bg: this.colors.bg,
+      border: this.colors.border,
+      ink: this.colors.ink,
+    }
+  }
+
+  private reportCenter() {
+    if (this.transition) return
+    let item: number
+    if (this.phase === 'row') {
+      item =
+        this.rowItems[
+          clamp(Math.round(this.rowX.value / this.rowCW), 0, this.rowCount - 1)
+        ]
+    } else {
+      const [c, r] = nearestCell(this.camX.value, this.camY.value, this.lat)
+      item = this.order[cellItem(c, r, this.lat)]
+    }
+    if (item !== this.centerItem) {
+      this.centerItem = item
+      this.cb.onCenterChange?.(item)
+    }
+    const settled =
+      !this.drag &&
+      !this.glide &&
+      this.camX.atRest &&
+      this.camY.atRest &&
+      this.rowX.atRest
+    if (settled && this.settledItem !== item) {
+      this.settledItem = item
+      this.cb.onSettle?.(item)
+    } else if (!settled) {
+      this.settledItem = -1
+    }
+  }
+
+  /* ─────────────────────────────── Markers ────────────────────────────── */
+
+  /**
+   * Float each marker over its item: on top of the poster when it's on screen,
+   * otherwise at the screen edge, pointing the way.
+   */
+  private updateMarkers() {
+    if (!this.markers.length) return
+    const show = this.phase === 'grid' && !this.transition && this.introStarted
+    if (!show) {
+      for (const { el } of this.markers) el.dataset.state = 'hidden'
+      return
+    }
+    // Layout reads first (pill sizes are cached), then all writes.
+    const stageTop = this.opts.stage.getBoundingClientRect().top
+    const controlsTop = this.controls
+      ? this.controls.getBoundingClientRect().top - stageTop
+      : this.H - 130
+    const top = 76 // below the floating header
+    const bottom = Math.min(this.H, controlsTop) - 10
+    const z = this.zoom.value
+    const placed: {
+      el: HTMLElement
+      x: number
+      y: number
+      hw: number
+      hh: number
+      on: boolean
+    }[] = []
+
+    for (const { item, el } of this.markers) {
+      let meta = this.markerMeta.get(el)
+      if (!meta) {
+        const pill = el.querySelector<HTMLElement>('.gallery-marker-bob') ?? el
+        meta = {
+          hw: pill.offsetWidth / 2 || 60,
+          hh: pill.offsetHeight / 2 || 18,
+          angle: Math.PI / 2,
+        }
+        this.markerMeta.set(el, meta)
+      }
+      const { hw, hh } = meta
+      const [c, r] = nearestCopy(
+        this.slotOf[item],
+        this.camX.value,
+        this.camY.value,
+        this.lat,
+      )
+      const [wx, wy] = cellCenter(c, r, this.lat)
+      const vx = (wx - this.camX.value) * z
+      const vy = (wy - this.camY.value) * z
+      const [mx, my] = this.viewToScreen(vx, vy)
+      const [, ty] = this.viewToScreen(vx, vy - (this.tileH * z) / 2)
+      const [, by] = this.viewToScreen(vx, vy + (this.tileH * z) / 2)
+      const left = 10 + hw
+      const right = this.W - 10 - hw
+      const inside = mx > left && mx < right && my > top + 2 * hh && my < bottom
+      let x: number
+      let y: number
+      let target: number
+      const on = inside && by - ty > 90
+      if (on) {
+        // Sit on the poster's top edge (the pill hangs above this point), pointing down.
+        x = clamp(mx, left, right)
+        y = clamp(ty, top + 2 * hh + 6, bottom)
+        target = Math.PI / 2
+      } else {
+        // Clamp onto the safe box (inset by the pill's size), along the ray from the centre.
+        const bt = top + hh
+        const bb = bottom - hh
+        const dx = mx - this.cx
+        const dy = my - this.cy
+        let t = Infinity
+        if (dx > 0) t = Math.min(t, (right - this.cx) / dx)
+        if (dx < 0) t = Math.min(t, (left - this.cx) / dx)
+        if (dy > 0) t = Math.min(t, (bb - this.cy) / dy)
+        if (dy < 0) t = Math.min(t, (bt - this.cy) / dy)
+        if (!isFinite(t)) t = 0
+        t = clamp(t, 0, 1)
+        x = clamp(this.cx + dx * t, left, right)
+        y = clamp(this.cy + dy * t, bt, bb)
+        target = Math.atan2(dy, dx)
+      }
+      // Turn the arrow the short way round (no full spins when crossing ±180°).
+      const d = target - meta.angle
+      meta.angle +=
+        ((((d + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) -
+        Math.PI
+      placed.push({ el, x, y, hw, hh, on })
+    }
+
+    // Keep markers from stacking on top of each other: nudge later ones aside.
+    for (let i = 1; i < placed.length; i++) {
+      for (let j = 0; j < i; j++) {
+        const a = placed[j]
+        const b = placed[i]
+        // 'on' pills hang above their point; compare the pills' centres.
+        const ay = a.on ? a.y - a.hh - 6 : a.y
+        const byc = b.on ? b.y - b.hh - 6 : b.y
+        const ox = a.hw + b.hw + 8 - Math.abs(a.x - b.x)
+        const oy = a.hh + b.hh + 6 - Math.abs(ay - byc)
+        if (ox > 0 && oy > 0) {
+          if (oy <= ox) b.y += byc >= ay ? oy : -oy
+          else b.x += b.x >= a.x ? ox : -ox
+        }
+      }
+    }
+
+    for (const p of placed) {
+      p.el.dataset.state = p.on ? 'on' : 'edge'
+      p.el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`
+      p.el.style.setProperty(
+        '--angle',
+        `${this.markerMeta.get(p.el)!.angle.toFixed(3)}rad`,
+      )
+    }
+  }
+
+  /* ─────────────────────────────── Tiles ──────────────────────────────── */
+
+  private buildTiles(): DrawTile[] {
+    const z = this.zoom.value
+    let tiles: DrawTile[]
+    if (this.transition) tiles = this.transitionTiles(z)
+    else if (this.phase === 'row') tiles = this.rowTiles(z)
+    else tiles = this.gridTiles(z, true)
+
+    // Texture requests use the resting size (not intro/hover bounces), so a
+    // momentary overshoot doesn't fetch a bigger file for good. Centre first.
+    const lens = this.lens()
+    const ox = this.offX.value
+    const oy = this.offY.value
+    this.teaserScreen = null
+    let teaserD = Infinity
+    for (const t of tiles) {
+      const r = lensRadius(t.x - ox, t.y - oy, lens)
+      this.textures.want(t.item, t.lodW * lensScale(r, lens.s) * this.dpr, r)
+      if (t.item === this.teaser && t.w > 2) {
+        const d = t.x * t.x + t.y * t.y
+        if (d < teaserD) {
+          teaserD = d
+          this.teaserScreen = this.viewToScreen(t.x, t.y)
+        }
+        t.eyes = this.eyesFor(t.item)
+      }
+    }
+    // Far tiles first, so nearer (bigger) ones draw on top.
+    tiles.sort((a, b) => b.x * b.x + b.y * b.y - (a.x * a.x + a.y * a.y))
+    return tiles
+  }
+
+  private tileScale(item: number, key: string) {
+    let s = this.intro[item].value
+    if (key === this.hoverKey) s *= 1 + 0.045 * this.hoverAmt.value
+    else if (key === this.hoverPrevKey) s *= 1 + 0.045 * this.hoverPrevAmt.value
+    if (key === this.pressKey) s *= 1 - 0.05 * this.pressAmt.value
+    return s
+  }
+
+  private visibleBounds(): { x0: number; x1: number; y0: number; y1: number } {
+    // Invert the lens along the stage edges to find which part of the plane shows.
+    const lens = this.lens()
+    const ox = this.offX.value
+    const oy = this.offY.value
+    const horizon = lensHorizon(lens.s) * 0.985
+    let x0 = 0
+    let x1 = 0
+    let y0 = 0
+    let y1 = 0
+    for (let i = 0; i <= 4; i++) {
+      for (let j = 0; j <= 4; j++) {
+        if (i !== 0 && i !== 4 && j !== 0 && j !== 4) continue // edges only
+        let px = (this.W * i) / 4 - this.cx - ox
+        let py = (this.H * j) / 4 - this.cy - oy
+        // Clamp points past the horizon just inside it.
+        const rq = Math.hypot(px / lens.lx, (py / lens.ly) * (1 - lens.mode))
+        if (rq > horizon) {
+          px *= horizon / rq
+          py *= horizon / rq
+        }
+        const inv = lensInverse(px, py, lens)
+        if (!inv) continue
+        x0 = Math.min(x0, inv[0] + ox)
+        x1 = Math.max(x1, inv[0] + ox)
+        y0 = Math.min(y0, inv[1] + oy)
+        y1 = Math.max(y1, inv[1] + oy)
+      }
+    }
+    // Never let the corners explode the tile count.
+    return {
+      x0: Math.max(x0, -this.W * 3),
+      x1: Math.min(x1, this.W * 3),
+      y0: Math.max(y0, -this.H * 3),
+      y1: Math.min(y1, this.H * 3),
+    }
+  }
+
+  /** Does a view-space rectangle land on screen (and bigger than a speck)? */
+  private onScreen(x: number, y: number, w: number, h: number, lens: Lens) {
+    const ox = this.offX.value
+    const oy = this.offY.value
+    let minX = Infinity
+    let maxX = -Infinity
+    let minY = Infinity
+    let maxY = -Infinity
+    for (let i = -1; i <= 1; i++) {
+      for (let j = -1; j <= 1; j++) {
+        const [sx, sy] = lensForward(
+          x + (i * w) / 2 - ox,
+          y + (j * h) / 2 - oy,
+          lens,
+        )
+        if (sx < minX) minX = sx
+        if (sx > maxX) maxX = sx
+        if (sy < minY) minY = sy
+        if (sy > maxY) maxY = sy
+      }
+    }
+    const left = this.cx + ox + minX
+    const right = this.cx + ox + maxX
+    const top = this.cy + oy + minY
+    const bottom = this.cy + oy + maxY
+    return (
+      right > -2 &&
+      left < this.W + 2 &&
+      bottom > -2 &&
+      top < this.H + 2 &&
+      right - left > 0.75
+    )
+  }
+
+  private gridTiles(z: number, cull: boolean): DrawTile[] {
+    const lat = this.lat
+    const camX = this.camX.value
+    const camY = this.camY.value
+    const b = this.visibleBounds()
+    const lens = this.lens()
+    const baseW = this.tileW * z
+    const baseH = this.tileH * z
+    const tiles: DrawTile[] = []
+    const r0 = Math.floor((camY + b.y0 / z) / lat.ch) - 1
+    const r1 = Math.ceil((camY + b.y1 / z) / lat.ch) + 1
+    for (let r = r0; r <= r1; r++) {
+      const c0 = Math.floor((camX + b.x0 / z - r * lat.shear) / lat.cw) - 1
+      const c1 = Math.ceil((camX + b.x1 / z - r * lat.shear) / lat.cw) + 1
+      for (let c = c0; c <= c1; c++) {
+        const x = (c * lat.cw + r * lat.shear - camX) * z
+        const y = (r * lat.ch - camY) * z
+        // Cull on the resting size, so posters still waiting to pop in get their textures.
+        if (cull && !this.onScreen(x, y, baseW, baseH, lens)) continue
+        const item = this.order[cellItem(c, r, lat)]
+        const key = `${c},${r}`
+        let scale = this.tileScale(item, key)
+        if (this.primary && !this.primary.has(key))
+          scale *= Math.max(0, this.dupScale.value)
+        tiles.push({
+          item,
+          x,
+          y,
+          w: baseW * scale,
+          h: baseH * scale,
+          lodW: baseW,
+          alpha: 1,
+          texMix: this.texMix[item].value,
+        })
+        if (tiles.length > 600) return tiles
+      }
+    }
+    return tiles
+  }
+
+  private rowTiles(z: number): DrawTile[] {
+    const lens = this.lens()
+    const tiles: DrawTile[] = []
+    const x0 = this.rowX.value
+    const baseW = this.rowW * z
+    const baseH = this.rowH * z
+    this.rowItems.forEach((item, k) => {
+      const x = (k * this.rowCW - x0) * z
+      if (!this.onScreen(x, 0, baseW, baseH, lens)) return
+      const scale = this.tileScale(item, `r${k}`)
+      tiles.push({
+        item,
+        x,
+        y: 0,
+        w: baseW * scale,
+        h: baseH * scale,
+        lodW: baseW,
+        alpha: 1,
+        texMix: this.texMix[item].value,
+      })
+    })
+    return tiles
+  }
+
+  private transitionTiles(z: number): DrawTile[] {
+    const tr = this.transition!
+    const lens = this.lens()
+    const tiles: DrawTile[] = []
+    const dupS = Math.max(0, this.dupScale.value)
+    if (dupS > 0.01) {
+      for (const d of tr.dups) {
+        const { x, y, w, h } = d.pose
+        if (!this.onScreen(x * z, y * z, w * z, h * z, lens)) continue
+        tiles.push({
+          item: d.item,
+          x: x * z,
+          y: y * z,
+          w: w * z * dupS,
+          h: h * z * dupS,
+          lodW: w * z,
+          alpha: 1,
+          texMix: this.texMix[d.item].value,
+        })
+      }
+    }
+    for (const f of tr.items) {
+      const { pose, scale } = this.flightPose(f)
+      if (!this.onScreen(pose.x * z, pose.y * z, pose.w * z, pose.h * z, lens))
+        continue
+      const s = scale * this.intro[f.item].value
+      tiles.push({
+        item: f.item,
+        x: pose.x * z,
+        y: pose.y * z,
+        w: pose.w * z * s,
+        h: pose.h * z * s,
+        lodW: f.to.w * z,
+        alpha: 1,
+        texMix: this.texMix[f.item].value,
+      })
+    }
+    return tiles
+  }
+
+  /* ──────────────────────────── Housekeeping ──────────────────────────── */
+
+  private onVisibility = () => {
+    if (!document.hidden) this.wake()
+  }
+
+  private onContextLost = (e: Event) => {
+    e.preventDefault()
+    cancelAnimationFrame(this.raf)
+    this.running = false
+    this.textures.reset()
+  }
+
+  private onContextRestored = () => {
+    try {
+      this.renderer.init()
+      this.renderer.resize(this.W, this.H, this.dpr)
+      this.cb.onContextRestored?.() // painted tiles have to be uploaded again
+      this.wake()
+    } catch {
+      this.cb.onFatal?.()
+    }
+  }
+}
