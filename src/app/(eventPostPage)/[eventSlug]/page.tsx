@@ -1,9 +1,10 @@
-import EventHero, { formatEventDate } from '@/components/EventHero'
+import EventHero from '@/components/EventHero'
+import EventTicket from '@/components/event/EventTicket'
+import { readEventFacts } from '@/components/event/facts'
 import Page from '@/components/layout/Page'
 import { RenderMdx } from '@/components/RenderMDX'
-import { getAllEvents, getEventBySlug, type Event } from '@/lib/events'
+import { getAllEvents, getEventBySlug } from '@/lib/events'
 import type { Metadata } from 'next'
-import Image from 'next/image'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { readFile } from 'node:fs/promises'
@@ -40,50 +41,62 @@ export default async function EventPostPage({ params }: Props) {
   if (index === -1) notFound()
 
   const event = events[index]
-  const newer = events[index - 1]
-  const older = events[index + 1]
-  const hasBody = event.body.trim().length > 0
+  const { title, description } = event.mdxMeta
+  // Doors, price and venue move onto the ticket; the rest stays a write-up.
+  const facts = readEventFacts(event.body, description)
+  const number = events.length - index
+  // Descriptions are usually just the address, which the ticket already shows.
+  const descriptionIsVenue =
+    facts.location && description.startsWith(facts.location.venueName)
 
   return (
     <Page>
       <EventHero
-        title={event.mdxMeta.title}
-        description={event.mdxMeta.description}
+        title={title}
+        description={descriptionIsVenue ? undefined : description}
         date={event.date}
         cover={event.cover}
         coverSize={await readImageSize(event.cover)}
       >
-        {hasBody ? <RenderMdx source={event.body} /> : <ArchiveNote />}
+        <EventTicket
+          slug={event.slug}
+          title={title}
+          date={event.date}
+          number={number}
+          total={events.length}
+          doors={facts.doors}
+          location={facts.location}
+        />
+        {facts.body ? (
+          <RenderMdx source={facts.body} />
+        ) : (
+          <ArchiveNote oldest={number === 1} />
+        )}
       </EventHero>
-
-      <FlyerNav
-        newer={newer}
-        older={older}
-        position={events.length - index}
-        total={events.length}
-      />
     </Page>
   )
 }
 
 /** Most events (37 of 55) are just a flyer: give those pages something to hold on to. */
-function ArchiveNote() {
+function ArchiveNote({ oldest }: { oldest: boolean }) {
   return (
-    <section className='mt-10 rounded-3xl border border-ink/10 bg-surface p-6 sm:p-8'>
+    <section className='relative mt-10 rounded-3xl border border-ink/10 bg-surface p-6 sm:p-8'>
       <h2 className='text-2xl font-semibold tracking-tight sm:text-3xl'>
-        Just the flyer for this one
+        {oldest ? 'The oldest flyer in the box' : 'Just the flyer for this one'}
       </h2>
       <p className='mt-3 text-base leading-relaxed text-ink/85 sm:text-lg'>
-        No lineup or write-up survived from this night, only the poster. If you
-        were there, you know.
+        {oldest
+          ? 'Eisbach Callin has been going since 2010, and this is the earliest poster that survived. '
+          : 'No lineup or write-up survived from this night, only the poster. '}
+        Zoom in for a closer look. If you were there, you know.
       </p>
-      <p className='font-condensed mt-6 text-3xl font-bold leading-[0.95] tracking-[-0.02em] text-accent sm:text-4xl'>
+      <p className='font-condensed mt-6 text-balance text-4xl font-bold leading-[0.95] tracking-[-0.02em] text-accent sm:text-5xl'>
         Don’t act like a clown, dance like one.
       </p>
       <div className='mt-8 flex flex-wrap gap-3'>
         <Link
           href='/'
-          className='inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 font-medium text-paper transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+          className='inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 font-medium text-paper transition duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 hover:-rotate-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none'
         >
           Browse all flyers
         </Link>
@@ -95,122 +108,6 @@ function ArchiveNote() {
         </Link>
       </div>
     </section>
-  )
-}
-
-/** Older ← → newer, by date, so people can hop from party to party. */
-function FlyerNav({
-  newer,
-  older,
-  position,
-  total,
-}: {
-  newer?: Event
-  older?: Event
-  position: number
-  total: number
-}) {
-  return (
-    <nav
-      aria-labelledby='flyer-nav'
-      className='mt-20 border-t border-ink/10 pt-8 sm:mt-28'
-    >
-      <div className='mb-6 flex items-baseline justify-between gap-4'>
-        <h2
-          id='flyer-nav'
-          className='text-2xl font-semibold tracking-tight sm:text-3xl'
-        >
-          Hop to another party
-        </h2>
-        <p className='shrink-0 font-mono text-sm tabular-nums text-muted'>
-          <span className='sr-only'>Flyer </span>
-          {position}
-          <span aria-hidden> / </span>
-          <span className='sr-only'> of </span>
-          {total}
-        </p>
-      </div>
-      <div className='grid gap-3 sm:grid-cols-2 sm:gap-4'>
-        {older ? (
-          <NeighbourCard event={older} direction='older' />
-        ) : (
-          <EdgeNote>
-            That’s the oldest flyer we’ve got. It all started here.
-          </EdgeNote>
-        )}
-        {newer ? (
-          <NeighbourCard event={newer} direction='newer' />
-        ) : (
-          <EdgeNote>That’s the newest flyer. More soon.</EdgeNote>
-        )}
-      </div>
-    </nav>
-  )
-}
-
-function NeighbourCard({
-  event,
-  direction,
-}: {
-  event: Event
-  direction: 'older' | 'newer'
-}) {
-  const isNewer = direction === 'newer'
-  return (
-    <Link
-      href={`/${event.slug}`}
-      rel={isNewer ? 'next' : 'prev'}
-      className={`group flex items-center gap-4 rounded-3xl border border-ink/10 bg-surface p-3 transition hover:-translate-y-0.5 hover:border-ink/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:p-4 ${
-        isNewer ? 'sm:flex-row-reverse sm:text-right' : ''
-      }`}
-    >
-      <Image
-        src={event.cover}
-        alt=''
-        width={160}
-        height={226}
-        sizes='(min-width: 640px) 80px, 64px'
-        className={`aspect-din w-16 shrink-0 border border-frame object-cover transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:scale-105 motion-reduce:transition-none sm:w-20 ${
-          isNewer ? 'group-hover:rotate-3' : 'group-hover:-rotate-3'
-        }`}
-      />
-      <div className='min-w-0 flex-1'>
-        <p
-          className={`flex items-center gap-1.5 text-sm font-medium text-muted ${
-            isNewer ? 'sm:justify-end' : ''
-          }`}
-        >
-          <span
-            aria-hidden
-            className={`text-accent transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
-              isNewer
-                ? 'order-last group-hover:translate-x-1'
-                : 'group-hover:-translate-x-1'
-            }`}
-          >
-            {isNewer ? '→' : '←'}
-          </span>
-          {isNewer ? 'Newer' : 'Older'}
-        </p>
-        <p className='mt-1 line-clamp-2 text-lg font-semibold leading-snug tracking-tight'>
-          {event.mdxMeta.title}
-        </p>
-        <time
-          dateTime={event.date.slice(0, 10)}
-          className='mt-1 block font-mono text-sm tabular-nums text-muted'
-        >
-          {formatEventDate(event.date, 'd MMM yyyy')}
-        </time>
-      </div>
-    </Link>
-  )
-}
-
-function EdgeNote({ children }: { children: React.ReactNode }) {
-  return (
-    <p className='hidden items-center justify-center rounded-3xl border border-dashed border-ink/15 p-6 text-center text-sm text-muted sm:flex'>
-      {children}
-    </p>
   )
 }
 

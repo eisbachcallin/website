@@ -1,42 +1,56 @@
-import React from 'react'
+import {
+  formatDeadline,
+  formatPrice,
+  formatTime,
+  type DoorsInfo,
+} from './event/facts'
 
-interface DoorsProps {
-  timeDoors: string
-  price: string
-  before?: {
-    timeBefore: string
-    priceBefore: string
-  }
-}
-
-// Same size as the date chip in EventHero: static info chips are px-3 py-1, link pills px-4 py-2.
-const chip = 'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm'
-
-const RenderDoors: React.FC<DoorsProps> = ({ timeDoors, price, before }) => {
-  const priceLabel = price.trim()
-  const isNumericPrice = !isNaN(Number(priceLabel))
+/**
+ * Doors and entry. Shown on the event ticket; an MDX file can also place it
+ * anywhere in its write-up: `<RenderDoors timeDoors='23' price='12' />`.
+ */
+export default function RenderDoors({ timeDoors, price, before }: DoorsInfo) {
+  const entry = formatPrice(price)
+  const early = before && formatPrice(before.priceBefore)
+  const deadline = before && formatDeadline(before.timeBefore)
 
   return (
-    <div className='not-prose flex flex-wrap items-center gap-2'>
-      <span className={`${chip} border border-ink/15`}>
-        Doors <span className='font-mono tabular-nums'>{timeDoors}h</span>
-      </span>
-      <span className={`${chip} bg-ink font-semibold text-paper`}>
-        {isNumericPrice ? (
-          <span className='font-mono tabular-nums'>{priceLabel}€</span>
-        ) : (
-          priceLabel
-        )}
-      </span>
-      {before && (
-        <span className={`${chip} border border-ink/15`}>
-          <span className='font-mono tabular-nums'>{before.priceBefore}€</span>{' '}
-          before{' '}
-          <span className='font-mono tabular-nums'>{before.timeBefore}h</span>
-        </span>
-      )}
-    </div>
+    <dl className='not-prose flex flex-wrap gap-x-8 gap-y-3'>
+      <div>
+        <dt className='text-sm text-muted'>Doors</dt>
+        <dd className='mt-0.5 font-mono text-2xl font-medium tabular-nums tracking-tight'>
+          {formatTime(timeDoors)}
+        </dd>
+      </div>
+      <div className='min-w-0'>
+        <dt className='text-sm text-muted'>Entry</dt>
+        <dd className='mt-0.5 flex flex-wrap items-baseline gap-x-2.5'>
+          <span
+            className={
+              entry.numeric
+                ? 'font-mono text-2xl font-medium tabular-nums tracking-tight'
+                : 'text-lg font-semibold leading-8'
+            }
+          >
+            {entry.label}
+          </span>
+          {before && early && deadline && (
+            <span className='text-sm text-muted'>
+              <span
+                className={early.numeric ? 'font-mono tabular-nums' : undefined}
+              >
+                {early.label}
+              </span>{' '}
+              before{' '}
+              {deadline === 'midnight' ? (
+                deadline
+              ) : (
+                <span className='font-mono tabular-nums'>{deadline}</span>
+              )}
+            </span>
+          )}
+        </dd>
+      </div>
+    </dl>
   )
 }
-
-export default RenderDoors

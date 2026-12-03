@@ -1,8 +1,8 @@
 import clsx from 'clsx'
 import { format, parseISO } from 'date-fns'
-import Image from 'next/image'
 import Link from 'next/link'
-import UpcomingSticker from './UpcomingSticker'
+import FlyerGlow from './event/FlyerGlow'
+import InteractiveFlyer from './event/InteractiveFlyer'
 
 /**
  * Formats an event date (an ISO timestamp at UTC midnight) as the calendar day
@@ -14,18 +14,20 @@ export function formatEventDate(date: string, pattern = 'EEE d MMM yyyy') {
 
 interface EventHeroProps {
   title: string
-  description: string
+  /** Shown under the title. Left out when the ticket already says it. */
+  description?: string
   /** ISO timestamp, see src/lib/events.ts */
   date: string
   cover: string
   coverSize: { width: number; height: number }
-  /** The write-up under the title. */
+  /** Everything under the title: the ticket, the write-up. */
   children: React.ReactNode
 }
 
 /**
- * The flyer next to the event's intro. From lg up the flyer sits sticky on the left;
- * on phones it comes first, full width.
+ * The flyer next to the event's details, with its colours glowing behind the
+ * page. From lg up the flyer sits sticky on the left; on phones it comes
+ * first, full width.
  */
 export default function EventHero({
   title,
@@ -36,55 +38,47 @@ export default function EventHero({
   children,
 }: EventHeroProps) {
   return (
-    <article className='grid gap-8 sm:gap-10 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-x-12 xl:gap-x-20'>
-      <div className='lg:sticky lg:top-28 lg:self-start'>
-        <Image
-          preload
+    <article className='grid gap-6 sm:gap-8 lg:grid-cols-[auto_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-12 lg:gap-y-8 xl:gap-x-20'>
+      <FlyerGlow src={cover} />
+
+      <Link
+        href='/'
+        className='group -ml-1 inline-flex items-center gap-1.5 justify-self-start rounded-full px-1 text-sm font-medium text-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent lg:col-start-2 lg:row-start-1'
+      >
+        <span
+          aria-hidden
+          className='transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:-translate-x-1'
+        >
+          ←
+        </span>
+        All flyers
+      </Link>
+
+      <div className='lg:sticky lg:top-28 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:self-start'>
+        <InteractiveFlyer
           src={cover}
           width={coverSize.width}
           height={coverSize.height}
-          alt={`Flyer: ${title}`}
-          sizes='(min-width: 1360px) 544px, (min-width: 1024px) 40vw, (min-width: 640px) 416px, calc(100vw - 32px)'
-          className='h-auto w-full max-w-[26rem] border border-frame lg:w-[min(40vw,34rem,calc((100dvh_-_8rem)/1.4142))] lg:max-w-none'
+          title={title}
+          caption={formatEventDate(date)}
         />
       </div>
 
-      <div className='min-w-0 max-w-2xl'>
+      <div className='min-w-0 max-w-2xl lg:col-start-2 lg:row-start-2'>
         <header>
-          <Link
-            href='/'
-            className='group -ml-1 inline-flex items-center gap-1.5 rounded-full px-1 text-sm font-medium text-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
-          >
-            <span
-              aria-hidden
-              className='transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:-translate-x-1'
-            >
-              ←
-            </span>
-            All flyers
-          </Link>
-
-          <div className='mt-6 flex flex-wrap items-center gap-3 lg:mt-8'>
-            <time
-              dateTime={date.slice(0, 10)}
-              className='rounded-full border border-ink/15 px-3 py-1 font-mono text-sm tabular-nums'
-            >
-              {formatEventDate(date)}
-            </time>
-            <UpcomingSticker date={date} />
-          </div>
-
           <h1
             className={clsx(
-              'font-condensed mt-5 text-balance text-5xl font-bold leading-[0.95] tracking-[-0.03em]',
+              'font-condensed text-balance text-5xl font-bold leading-[0.95] tracking-[-0.03em]',
               title.length > 40 ? 'sm:text-6xl' : 'sm:text-7xl',
             )}
           >
             {title}
           </h1>
-          <p className='mt-4 text-base leading-relaxed text-muted sm:text-lg'>
-            {description}
-          </p>
+          {description && (
+            <p className='mt-4 text-base leading-relaxed text-muted sm:text-lg'>
+              {description}
+            </p>
+          )}
         </header>
 
         {children}
