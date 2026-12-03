@@ -1,0 +1,260 @@
+/*
+ * Classic Windows 98/2000 chrome, after the 10-10-25 flyer
+ * (public/2025-10-10.jpeg): a grey bevelled frame, a navy-to-blue title bar
+ * with white text, grey _ □ × buttons. Drawn a little larger than the
+ * original, like on the flyer. All of the look lives here and in
+ * Win98Window.tsx, so another theme (XP's Luna) is one swap away.
+ * Fixed colours, the same in light and dark mode: it's a period piece.
+ */
+
+.chrome {
+  --w-face: #c0c0c0;
+  --w-hi: #ffffff;
+  --w-light: #dfdfdf;
+  --w-shadow: #808080;
+  --w-dark: #0a0a0a;
+  --w-title-a: #000080;
+  --w-title-b: #1084d0;
+  --w-raised:
+    inset -1px -1px var(--w-dark), inset 1px 1px var(--w-light),
+    inset -2px -2px var(--w-shadow), inset 2px 2px var(--w-hi);
+  --w-button:
+    inset -1px -1px var(--w-dark), inset 1px 1px var(--w-hi),
+    inset -2px -2px var(--w-shadow), inset 2px 2px var(--w-light);
+  --w-pressed:
+    inset -1px -1px var(--w-hi), inset 1px 1px var(--w-dark),
+    inset -2px -2px var(--w-light), inset 2px 2px var(--w-shadow);
+  --w-sunken:
+    inset -1px -1px var(--w-hi), inset 1px 1px var(--w-shadow),
+    inset -2px -2px var(--w-light), inset 2px 2px var(--w-dark);
+  font-family: Tahoma, Verdana, 'Segoe UI', Geneva, sans-serif;
+  -webkit-font-smoothing: auto;
+}
+
+/* ───────────── The window ───────────── */
+
+.window {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 4px;
+  color: #000;
+  background: var(--w-face);
+  box-shadow:
+    var(--w-raised),
+    inset -3px -3px var(--w-face),
+    inset 3px 3px var(--w-face),
+    0 18px 40px -18px rgb(0 0 0 / 0.45);
+}
+
+.window:focus {
+  outline: none;
+}
+
+.titleBar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 3px 0 8px;
+  color: #fff;
+  background: linear-gradient(
+    90deg,
+    var(--w-title-a) 0%,
+    var(--w-title-b) 100%
+  );
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Behind another window: a calmer blue (the flyer keeps both blue). */
+.window:not([data-active]) .titleBar {
+  background: linear-gradient(90deg, #2b3f8c 0%, #6f9ed8 100%);
+  color: #e6ecf7;
+}
+
+.window[data-draggable] .titleBar {
+  cursor: grab;
+  /* A drag moves the window. (Phones: not draggable, so a swipe that
+     starts on the title bar still scrolls the page.) */
+  touch-action: none;
+}
+
+.window[data-dragging] .titleBar {
+  cursor: grabbing;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.controls {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.ctrl {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  color: #000;
+  background: var(--w-face);
+  box-shadow: var(--w-button);
+  cursor: default;
+}
+
+.ctrl[data-close] {
+  margin-left: 3px;
+}
+
+.ctrl:active:not(:disabled) {
+  box-shadow: var(--w-pressed);
+}
+
+.ctrl:active:not(:disabled) > svg {
+  transform: translate(1px, 1px);
+}
+
+.ctrl:focus-visible {
+  outline: 1px dotted #000;
+  outline-offset: -5px;
+}
+
+.ctrl:disabled {
+  color: var(--w-shadow);
+}
+
+.ctrl:disabled > svg {
+  filter: drop-shadow(1px 1px 0 var(--w-hi));
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin-top: 4px;
+}
+
+.window[data-minimized] .body {
+  display: none;
+}
+
+/* ───────────── Inside a window ───────────── */
+
+/* A push button; `default` gets the extra dark ring of the dialog's default. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 104px;
+  min-height: 34px;
+  padding: 0 16px;
+  font-family: Tahoma, Verdana, 'Segoe UI', Geneva, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: #000;
+  background: var(--w-face);
+  box-shadow: var(--w-button);
+  cursor: pointer;
+}
+
+.button[data-default] {
+  box-shadow:
+    0 0 0 1px var(--w-dark),
+    var(--w-button);
+}
+
+.button:active {
+  box-shadow:
+    0 0 0 1px var(--w-dark),
+    inset 1px 1px var(--w-shadow),
+    inset -1px -1px var(--w-shadow);
+}
+
+.button:active > * {
+  transform: translate(1px, 1px);
+}
+
+.button:focus-visible {
+  outline: none;
+}
+
+.button:focus-visible > .focusLabel {
+  outline: 1px dotted #000;
+  outline-offset: 3px;
+}
+
+/* A sunken status-bar field. */
+.field {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 1.2;
+  box-shadow:
+    inset 1px 1px var(--w-shadow),
+    inset -1px -1px var(--w-hi);
+}
+
+/* A sunken well (a list box, a picture frame). */
+.well {
+  box-shadow: var(--w-sunken);
+  padding: 2px;
+}
+
+/* ───────────── Desktop icons ───────────── */
+
+.icon {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 92px;
+  padding: 4px 2px;
+  color: rgb(var(--c-ink));
+  background: none;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.icon svg {
+  image-rendering: pixelated;
+}
+
+.iconLabel {
+  padding: 1px 3px;
+  font-family: Tahoma, Verdana, 'Segoe UI', Geneva, sans-serif;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  word-break: break-word;
+}
+
+.icon:hover .iconLabel,
+.icon:focus-visible .iconLabel {
+  color: #fff;
+  background: var(--w-title-a, #000080);
+}
+
+.icon:focus-visible {
+  outline: none;
+}
+
+.icon:focus-visible .iconLabel {
+  outline: 1px dotted rgb(var(--c-ink));
+  outline-offset: 1px;
+}

@@ -1,6 +1,8 @@
-import Page from '@/components/layout/Page'
-import ResidentSection from '@/components/ResidentSection'
+import DitherBackdrop from '@/components/event/DitherBackdrop'
+import AboutDesktop from '@/components/select/desktop/AboutDesktop'
+import desktop from '@/components/select/desktop/desktop.module.css'
 import residents from '@/config/residents'
+import clsx from 'clsx'
 import { Metadata } from 'next'
 import Image from 'next/image'
 
@@ -25,87 +27,109 @@ const MailIcon = () => (
     strokeWidth={1.6}
     strokeLinecap='round'
     strokeLinejoin='round'
-    className='size-[1.1em]'
+    className='size-4'
   >
     <rect x='2.5' y='4.5' width='15' height='11' rx='2' />
     <path d='m3 5.5 7 5.5 7-5.5' />
   </svg>
 )
 
+/** A small section label, like the event page's. */
+const Label = ({ children }: { children: React.ReactNode }) => (
+  <h2 className='text-[13px] font-semibold text-muted'>{children}</h2>
+)
+
+/**
+ * About: who we are on the left (set like an event page's info column),
+ * and on the rest of the screen a little desktop: the residents' character
+ * select in a classic Windows window, plus an "Urgent" note, both
+ * draggable. Phones: the windows first, the text below.
+ */
 export default function About() {
   return (
-    <Page>
-      <header>
-        <h1 className='font-condensed text-balance text-5xl font-bold leading-[0.95] tracking-[-0.03em] sm:text-7xl xl:text-wrap'>
-          Eisbach Callin is an underground dance party at home in Munich,
-          Germany since 2010.
-        </h1>
+    <div
+      // The buddy's default spot moves clear of the windows here (buddy.module.css).
+      data-about-desktop=''
+      className={clsx(
+        desktop.about,
+        // One screen from 768px: no page scroll, no footer.
+        'md:[body:has(&)_footer]:hidden md:[html:has(&)]:overflow-hidden',
+      )}
+    >
+      <DitherBackdrop />
 
-        <div className='mt-10 grid gap-x-12 gap-y-10 sm:mt-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-end'>
+      <AboutDesktop residents={residents} />
+
+      <article className={desktop.text}>
+        <div className={desktop.textInner}>
+          <header>
+            <p className='font-mono text-[13px] tabular-nums text-muted'>
+              Munich, Germany · since 2010
+            </p>
+            <h1 className='font-condensed mt-1.5 text-balance text-[2.5rem] font-bold leading-[0.95] tracking-[-0.03em] lg:text-[2.75rem]'>
+              Eisbach Callin is an underground dance party in Munich.
+            </h1>
+          </header>
+
+          <p className='mt-4 text-[15px] leading-relaxed text-ink/85'>
+            We’ve been throwing it since 2010, and all of it only works because
+            of the people who keep showing up. Hugs and kisses for your support
+            over the years! <span className='whitespace-nowrap'>🤗😚</span>
+          </p>
+
           {/* The crowd, with the tagline slapped on like a sticker. */}
-          <figure className='relative lg:order-2'>
+          <figure className='relative mt-6'>
             <Image
-              preload
               width={2048}
               height={1365}
-              sizes='(min-width: 1280px) 690px, (min-width: 1024px) calc(58.3vw - 56px), (min-width: 640px) calc(100vw - 48px), calc(100vw - 32px)'
+              sizes='(min-width: 768px) min(28rem, 30vw), (min-width: 576px) 34rem, calc(100vw - 32px)'
               src='/about/group.jpg'
-              alt='An underground dance party from Eisbach Callin'
-              className='aspect-[3/2] w-full border border-frame object-cover'
+              alt='A crowd dancing at an Eisbach Callin party'
+              loading='eager'
+              className='aspect-[2/1] w-full border border-frame object-cover [@media(min-width:768px)_and_(max-height:800px)]:aspect-[3/1]'
             />
-            <p className='absolute -left-1.5 -top-4 inline-flex rotate-[-3deg] rounded-full bg-accent px-3 py-1 text-sm font-semibold text-on-accent shadow-[0_6px_16px_-6px_rgb(0_0_0/0.45)] transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:rotate-[4deg] hover:scale-105 motion-reduce:transition-none sm:-left-3'>
+            <p className='absolute -left-1.5 -top-3 inline-flex rotate-[-3deg] rounded-full bg-accent px-2.5 py-0.5 text-[13px] font-semibold text-on-accent shadow-[0_6px_16px_-6px_rgb(0_0_0/0.45)] transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:rotate-[4deg] hover:scale-105 motion-reduce:transition-none'>
               Don’t act like a clown, dance like one
             </p>
           </figure>
 
-          <div className='flex max-w-2xl flex-col gap-6 lg:order-1 lg:max-w-none'>
-            <p className='text-xl leading-snug sm:text-2xl'>
-              All of this is only possible through the dedication and love of
-              all of our supporters. Hugs and kisses for your support over the{' '}
-              <span className='whitespace-nowrap'>years! 🤗🤗😚😚</span>
+          <section className='mt-6 border-t border-ink/10 pt-4'>
+            <Label>Say hi</Label>
+            <p className='mt-1.5 text-sm leading-relaxed text-ink/85'>
+              Send us an email or find us on Instagram. Our recordings live on
+              Mixcloud: we don’t record much, but when we do, it’s usually
+              pretty good.
             </p>
-            <div>
-              <p className='text-base leading-relaxed text-ink/85 sm:text-lg'>
-                Don’t be shy and send us an email or follow us on our Instagram
-                channel! Feel free to give our recordings a listen too on
-                Mixcloud! We don’t record much, but when we do, it’s usually
-                pretty good.
-              </p>
-
-              <div className='mt-8 flex flex-wrap gap-3'>
+            <div className='mt-3 flex flex-wrap gap-2'>
+              <a
+                href='mailto:mail@eisbachcallin.com'
+                className={`inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[13px] font-medium text-paper transition hover:-translate-y-0.5 motion-reduce:transition-none ${focusRing}`}
+              >
+                <MailIcon />
+                Email us
+              </a>
+              {socials.map((social) => (
                 <a
-                  href='mailto:mail@eisbachcallin.com'
-                  className={`inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 font-medium text-paper transition hover:-translate-y-0.5 ${focusRing}`}
+                  key={social.name}
+                  href={social.href}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                  className={`group inline-flex h-9 items-center gap-1 rounded-full border border-ink/15 px-3.5 text-[13px] font-medium transition-colors hover:bg-ink/[0.06] ${focusRing}`}
                 >
-                  <MailIcon />
-                  Email us
-                </a>
-                {socials.map((social) => (
-                  <a
-                    key={social.name}
-                    href={social.href}
-                    target='_blank'
-                    rel='noopener noreferrer'
-                    className={`group inline-flex items-center gap-1.5 rounded-full border border-ink/15 px-5 py-2.5 font-medium transition-colors hover:bg-ink/[0.06] ${focusRing}`}
+                  {social.name}
+                  <span
+                    aria-hidden
+                    className='text-accent transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:-translate-y-0.5 group-hover:translate-x-0.5 motion-reduce:transition-none'
                   >
-                    {social.name}
-                    <span
-                      aria-hidden
-                      className='text-accent transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:-translate-y-0.5 group-hover:translate-x-0.5'
-                    >
-                      ↗
-                    </span>
-                  </a>
-                ))}
-              </div>
+                    ↗
+                  </span>
+                  <span className='sr-only'> (opens in a new tab)</span>
+                </a>
+              ))}
             </div>
-          </div>
+          </section>
         </div>
-      </header>
-
-      <div className='mt-20 sm:mt-28'>
-        <ResidentSection residents={residents} label='Residents' />
-      </div>
-    </Page>
+      </article>
+    </div>
   )
 }

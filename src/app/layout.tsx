@@ -1,3 +1,4 @@
+import Buddy from '@/components/buddy/Buddy'
 import Footer from '@/components/navigation/Footer'
 import Intro from '@/components/intro/Intro'
 import IntroScript from '@/components/intro/IntroScript'
@@ -55,6 +56,7 @@ export default function RootLayout({
           <Header />
           <main className='min-h-dvh'>{children}</main>
           <Footer />
+          <Buddy />
         </Providers>
       </body>
     </html>

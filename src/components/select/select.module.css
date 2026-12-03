@@ -1,0 +1,469 @@
+/*
+ * The resident select inside its window: a deep purple PS1 scene and a
+ * dark info panel, set in two sunken wells on the window's grey, with a
+ * classic status bar underneath. Type after the 10-10-25 flyer: violet-to-
+ * magenta display names, cyan-and-violet techno numbers. The purple is the
+ * same in light and dark mode, so colours here are fixed, not tokens.
+ */
+
+.select {
+  --ps-ink: 18 4 42;
+  --ps-violet: 107 31 214;
+  --ps-cyan: 95 242 255;
+  --ps-pink: 255 61 210;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 100%;
+  min-height: 0;
+  /* Event pages link to /about#Miso: land here. */
+  scroll-margin-top: 4.5rem;
+}
+
+.panes {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+}
+
+/* A sunken well. */
+.well {
+  position: relative;
+  box-shadow:
+    inset -1px -1px #ffffff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #0a0a0a;
+  padding: 2px;
+}
+
+.scene {
+  flex: none;
+  height: clamp(330px, 62svh, 460px);
+  color: #fff;
+}
+
+/* Desktop: the window has a fixed height. Narrow, the panes scroll together. */
+@media (min-width: 768px) {
+  .panes {
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .scene {
+    height: clamp(300px, 70cqi, 420px);
+  }
+}
+
+.sceneInner {
+  container-type: size;
+  position: relative;
+  isolation: isolate;
+  height: 100%;
+  overflow: hidden;
+  background-color: #2a0761;
+}
+
+.info {
+  flex: none;
+  color: #fff;
+}
+
+.infoInner {
+  height: 100%;
+  background: linear-gradient(180deg, #230a55 0%, #12042a 100%);
+}
+
+@container (min-width: 620px) {
+  .panes {
+    flex-direction: row;
+    overflow: hidden;
+  }
+
+  .scene {
+    flex: 1;
+    height: auto;
+    min-width: 0;
+  }
+
+  .info {
+    display: flex;
+    flex-direction: column;
+    width: clamp(270px, 37%, 380px);
+    min-height: 0;
+  }
+
+  .infoInner {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .bio {
+    flex: 1;
+    min-height: 3em;
+    overflow-y: auto;
+  }
+
+  /* A long bio scrolls in its box: fade the cut edge(s) so that reads,
+     only while there's more to see (overlay scrollbars hide otherwise). */
+  @supports (animation-timeline: scroll()) {
+    .bio {
+      mask-image: linear-gradient(
+        transparent,
+        #000 var(--bio-fade-top),
+        #000 calc(100% - var(--bio-fade-end)),
+        transparent
+      );
+      animation: bioFade linear both;
+      animation-timeline: scroll(self);
+    }
+
+    /* The mask would hide the keyboard focus ring too. */
+    .bio:focus-visible {
+      mask-image: none;
+    }
+  }
+}
+
+@property --bio-fade-top {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --bio-fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes bioFade {
+  0% {
+    --bio-fade-top: 0px;
+    --bio-fade-end: 32px;
+  }
+  6% {
+    --bio-fade-top: 18px;
+  }
+  94% {
+    --bio-fade-end: 32px;
+  }
+  100% {
+    --bio-fade-top: 18px;
+    --bio-fade-end: 0px;
+  }
+}
+
+/* ───────────── The scene ───────────── */
+
+.backdrop {
+  background:
+    radial-gradient(
+      ellipse 70% 58% at 50% 42%,
+      rgb(150 70 255 / 0.55) 0%,
+      rgb(110 40 220 / 0.25) 40%,
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 120% 95% at 50% 42%,
+      #6a22cf 0%,
+      #4c14a0 34%,
+      #300a6e 62%,
+      #16033a 100%
+    );
+}
+
+.host {
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ───────────── Type ───────────── */
+
+/* Squared techno, cyan into violet with a violet outline (10 - 10 - 25). */
+.num {
+  font-family: var(--font-techno), ui-monospace, monospace;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: transparent;
+  background: linear-gradient(
+    180deg,
+    #d47cff 0%,
+    #b48cff 36%,
+    #82d6ff 60%,
+    #5ff8ff 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(1px 0 0 rgb(var(--ps-violet)))
+    drop-shadow(-1px 0 0 rgb(var(--ps-violet)))
+    drop-shadow(0 1px 0 rgb(var(--ps-violet)))
+    drop-shadow(0 -1px 0 rgb(var(--ps-violet)));
+}
+
+/* The same at label size: one shadow, so it stays legible. */
+.tech {
+  font-family: var(--font-techno), ui-monospace, monospace;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: transparent;
+  background: linear-gradient(180deg, #ffffff 0%, #b9f9ff 45%, #74ecff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(1px 1px 0 rgb(var(--ps-violet)));
+}
+
+.tech.eyebrow {
+  background: linear-gradient(180deg, #ffffff 0%, #9ff6ff 50%, #e0a4ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+/* ───────────── Controls ───────────── */
+
+.arrow {
+  color: rgb(var(--ps-cyan));
+  filter: drop-shadow(2px 2px 0 rgb(var(--ps-violet)));
+  transition: transform 120ms steps(2);
+}
+
+.arrow:hover {
+  color: #fff;
+}
+
+.arrow:active {
+  transform: scale(0.88);
+}
+
+.arrow:focus-visible {
+  outline: 2px dotted #fff;
+  outline-offset: 2px;
+}
+
+.blink {
+  animation: blink 1.05s steps(1, end) infinite;
+}
+
+@keyframes blink {
+  60% {
+    opacity: 0.5;
+  }
+}
+
+/* A quick hop sideways when the arrow is used (keys included). */
+.nudgeLeft {
+  animation: nudgeLeft 220ms steps(3) both;
+}
+
+.nudgeRight {
+  animation: nudgeRight 220ms steps(3) both;
+}
+
+@keyframes nudgeLeft {
+  40% {
+    transform: translateX(-8px) scale(1.15);
+    color: #fff;
+  }
+}
+
+@keyframes nudgeRight {
+  40% {
+    transform: translateX(8px) scale(1.15);
+    color: #fff;
+  }
+}
+
+.namePop {
+  animation: namePop 200ms steps(4) both;
+}
+
+@keyframes namePop {
+  from {
+    opacity: 0;
+    transform: scaleX(1.25);
+  }
+}
+
+/* "<NAME> SELECTED!": pops in over the stage, holds, fades. No flash. */
+.banner {
+  animation: banner 1.9s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes banner {
+  0% {
+    opacity: 0;
+    transform: scale(0.6) rotate(-4deg);
+  }
+  14% {
+    opacity: 1;
+    transform: scale(1) rotate(-2deg);
+  }
+  82% {
+    opacity: 1;
+    transform: scale(1) rotate(-2deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.04) rotate(-2deg);
+  }
+}
+
+/* ───────────── The panel ───────────── */
+
+.strip {
+  background: linear-gradient(90deg, #ff3dd2 0%, #8a3cff 55%, transparent 100%);
+}
+
+.stripLabel {
+  font-family: var(--font-techno), ui-monospace, monospace;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-shadow: 1px 1px 0 rgb(var(--ps-ink));
+}
+
+/* Stat bars: ten slanted blocks, cyan to magenta, that pop in one by one. */
+.bar {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 3px;
+  transform: skewX(-14deg);
+}
+
+.seg {
+  height: 11px;
+  background: rgb(255 255 255 / 0.09);
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.35);
+}
+
+.segOn {
+  background: var(--seg);
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.55),
+    inset 0 -2px 0 rgb(0 0 0 / 0.3);
+  animation: segIn 1ms steps(1) both;
+}
+
+@keyframes segIn {
+  from {
+    background: rgb(255 255 255 / 0.09);
+    box-shadow: none;
+  }
+}
+
+.bio {
+  scrollbar-width: thin;
+  scrollbar-color: #c9b4ff rgb(255 255 255 / 0.08);
+}
+
+.chip {
+  font-family: var(--font-techno), ui-monospace, monospace;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #fff;
+  background: linear-gradient(180deg, rgb(92 40 190) 0%, rgb(52 16 120) 100%);
+  border: 2px solid rgb(var(--ps-ink));
+  border-radius: 3px;
+  box-shadow:
+    inset 2px 2px 0 rgb(255 255 255 / 0.28),
+    inset -2px -2px 0 rgb(0 0 0 / 0.35),
+    2px 2px 0 rgb(var(--ps-ink));
+  transition: transform 90ms steps(2);
+}
+
+.chip:hover {
+  background: linear-gradient(180deg, rgb(130 70 240) 0%, rgb(72 26 160) 100%);
+}
+
+.chip:active {
+  transform: translate(2px, 2px);
+}
+
+.chip:focus-visible {
+  outline: 2px dotted #fff;
+  outline-offset: 2px;
+}
+
+/* New resident: the panel wipes in from the top, PS1 style. */
+.wipe {
+  animation: wipe 220ms steps(5) both;
+}
+
+@keyframes wipe {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* ───────────── Status bar ───────────── */
+
+.status {
+  display: flex;
+  flex: none;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.sound {
+  justify-content: center;
+  min-width: 34px;
+  cursor: pointer;
+  background: none;
+}
+
+.sound:focus-visible {
+  outline: 1px dotted #000;
+  outline-offset: -4px;
+}
+
+@media (pointer: coarse) {
+  .status > * {
+    min-height: 34px;
+  }
+
+  .sound {
+    min-width: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blink,
+  .nudgeLeft,
+  .nudgeRight,
+  .segOn,
+  .wipe,
+  .namePop {
+    animation: none;
+  }
+
+  .banner {
+    animation: banner-still 1.6s linear both;
+  }
+
+  .arrow,
+  .chip {
+    transition: none;
+  }
+}
+
+@keyframes banner-still {
+  0%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
