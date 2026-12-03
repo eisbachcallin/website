@@ -2,16 +2,20 @@
  * The intro's third act: the purple, painted here so it can be carved,
  * breaks open from the centre poster outward in horizontal slices whose
  * edges jitter, with a magenta/cyan fringe and a neon scan line at the
- * front and a short burst of slice displacement on what's left. The front
- * follows the gallery's pop-in wave, so each poster shows as it passes.
+ * front and a short burst of slice displacement on what's left. On the
+ * homepage the front follows the gallery's pop-in wave, so each poster
+ * shows as it passes; elsewhere it simply runs out from the screen's centre.
  */
 
 import { NEON } from './logo'
 import { hash, type Wall } from './wall'
 
 export interface Wipe {
-  /** Sizes the canvas and works out when the front reaches each spot. */
-  setWall(wall: Wall, width: number, height: number): void
+  /**
+   * Sizes the canvas and works out when the front reaches each spot: from
+   * the gallery's posters, or (null) straight out from the centre.
+   */
+  setWall(wall: Wall | null, width: number, height: number): void
   /** Draws `t` ms into the wipe; true once the screen is clear. */
   render(t: number): boolean
   dispose(): void
@@ -29,6 +33,10 @@ const BURST_MS = 300
 const SHIFT = 0.07
 /** The glitch re-rolls this often. */
 const STEP_MS = 40
+/** Without the gallery: the front reaches the far corners in this long. */
+const PLAIN_MS = 380
+/** ...and how big a "cell" is then, as a share of the screen's short side. */
+const PLAIN_CELL = 0.3
 /** The arrival times are worked out every this many px along a slice. */
 const SAMPLE_PX = 8
 /** The purple, exactly as the CSS paints it (a circle to the far corners). */
@@ -90,6 +98,18 @@ function arrivals(wall: Wall) {
   }
 }
 
+/**
+ * Without the gallery: straight out from the screen's centre, quick at first
+ * and easing off towards the corners.
+ */
+function radial(width: number, height: number) {
+  const cx = width / 2
+  const cy = height / 2
+  const far = Math.hypot(cx, cy)
+  return (x: number, y: number) =>
+    PLAIN_MS * (Math.hypot(x - cx, y - cy) / far) ** 1.3
+}
+
 /** Where along a slice the front has got to, from the left (dir 1) or right (-1). */
 function edge(xs: number[], arrive: Float32Array, at: number, dir: 1 | -1) {
   const n = xs.length
@@ -128,7 +148,7 @@ export function createWipe(canvas: HTMLCanvasElement): Wipe | null {
       // seams at fractional pixel ratios.
       const rows = canvas.height
       w = canvas.width / dpr
-      cw = wall.cell[0]
+      cw = wall ? wall.cell[0] : Math.min(width, height) * PLAIN_CELL
       purple = ctx.createRadialGradient(
         width / 2,
         height / 2,
@@ -139,7 +159,7 @@ export function createWipe(canvas: HTMLCanvasElement): Wipe | null {
       )
       for (const [at, color] of STOPS) purple.addColorStop(at, color)
 
-      const arrive = arrivals(wall)
+      const arrive = wall ? arrivals(wall) : radial(width, height)
       xs = []
       for (let x = 0; x < w; x += SAMPLE_PX) xs.push(x)
       xs.push(w)

@@ -1,15 +1,14 @@
 'use client'
 
 import { type CSSProperties, useLayoutEffect, useRef } from 'react'
-import { type Blueprint, createBlueprint } from './blueprint'
 import {
-  BLUEPRINT_MS,
   DEPTH,
+  FLASH_HOLD_MS,
+  FLASH_MS,
   GALLERY_WAIT_MS,
   LOGO_OUT_MS,
   LOGO_PATHS,
   LOGO_SIZE,
-  OUTLINE_HOLD_MS,
   OUTLINE_OUT_MS,
   SKIP_OUT_MS,
   SKIP_RATE,
@@ -17,6 +16,7 @@ import {
   STAGE_UNITS,
   TILT,
 } from './logo'
+import { createOutlines, type Outlines } from './outlines'
 import type { IntroScene } from './scene'
 import { hash, readWall, type Wall } from './wall'
 import { createWipe, type Wipe } from './wipe'
@@ -49,11 +49,12 @@ function FlatLogo({ className }: { className: string }) {
 }
 
 /**
- * First-load intro, in three acts on a purple screen: the logo as a neon
- * wireframe makes one steady turn; it glitches out while the gallery's grid
- * lines draw in from the screen's edges like a blueprint and pare down to
- * the poster outlines; then the purple is wiped away from the centre, just
- * ahead of the posters popping in, and the neon glitches out.
+ * First-load intro on a purple screen: the logo as a neon wireframe makes
+ * one steady turn and glitches out. On the homepage the poster outlines
+ * flash in meanwhile, all at once and glitching, right where the gallery's
+ * posters are; the purple is then wiped away from the centre as the posters
+ * pop in, and the outlines glitch out. Every other page goes from the logo
+ * straight to the wipe.
  * It's in every page's HTML but hidden; the inline head script (IntroScript)
  * un-hides it before the first paint, once per browser session, when motion
  * is welcome. The flat CSS logo shows (and spins) until three.js is ready,
@@ -82,15 +83,16 @@ export default function Intro() {
     /** When act 2 starts: the end of the spin, plus any wait for the gallery. */
     let gridAt = SPIN_MS
     /** When act 3 starts: 'leave' lets the gallery pop in, and the wipe runs. */
-    let leaveAt = gridAt + BLUEPRINT_MS
+    let leaveAt = gridAt + FLASH_MS + FLASH_HOLD_MS
     let skipAt = Infinity
     let scene: IntroScene | null = null
     let canvas: HTMLCanvasElement | null = null
     /** The angle the 3D canvas shows; NaN when it needs drawing. */
     let drawn = NaN
     let wall: Wall | null = null
-    let blueprint: Blueprint | null = null
-    let blueprintTried = false
+    let outlines: Outlines | null = null
+    /** Act 2 has settled whether there are outlines (only on the gallery). */
+    let decided = false
     let wipe: Wipe | null = null
     let wipeTried = false
     /** The wipe's own clock: it runs faster once skipped. */
@@ -120,19 +122,19 @@ export default function Intro() {
     window.addEventListener('wheel', skip, { passive: true })
     window.addEventListener('pointerdown', skip, true)
 
-    // The gallery turned up after the blueprint started on the stand-in
-    // wall: switch to the real one.
+    // The gallery came back (re-mounted) while its outlines are up: re-read.
     const onGalleryReady = () => {
       if (wall && !wipeDone && skipAt === Infinity) reform = true
     }
     window.addEventListener('ec-gallery-ready', onGalleryReady)
 
-    /** Reads where the posters are and hands it to the canvases. */
+    /** Re-reads the posters (if there are any) and resizes the canvases. */
     const measure = () => {
       const w = overlay.clientWidth
       const h = overlay.clientHeight
-      wall = readWall(w, h)
-      blueprint?.setWall(wall, w, h)
+      // Keep the last good read if the gallery is briefly away.
+      if (wall) wall = readWall() ?? wall
+      if (wall) outlines?.setWall(wall, w, h)
       if (!wipeDone) wipe?.setWall(wall, w, h)
     }
 
@@ -197,8 +199,8 @@ export default function Intro() {
       window.removeEventListener('pointerdown', skip, true)
       window.removeEventListener('ec-gallery-ready', onGalleryReady)
       dropLogo()
-      blueprint?.dispose()
-      blueprint = null
+      outlines?.dispose()
+      outlines = null
       wipe?.dispose()
       wipe = null
       for (const c of layers.splice(0)) c.remove()
@@ -229,14 +231,14 @@ export default function Intro() {
       const t = elapsed
       if (reform) {
         reform = false
-        if (wall) measure()
+        if (outlines || wipe) measure()
       }
 
       // On the homepage, act 2 waits a moment for the gallery if it isn't
       // there yet, so the neon lands on its real posters; the logo rests on
       // its last pose meanwhile and everything after shifts back.
       const holding =
-        !blueprintTried &&
+        !decided &&
         skipAt === Infinity &&
         t >= SPIN_MS &&
         t < SPIN_MS + GALLERY_WAIT_MS &&
@@ -244,7 +246,27 @@ export default function Intro() {
         !!document.getElementById('gallery-anchor')
       if (holding) {
         gridAt = t
-        leaveAt = gridAt + BLUEPRINT_MS
+        leaveAt = gridAt + FLASH_MS + FLASH_HOLD_MS
+      }
+
+      // Act 2: with the gallery there, its poster outlines flash in and hold
+      // while the logo glitches out. Anywhere else (or if the gallery never
+      // came) there are none, and the wipe follows once the logo's gone.
+      const g = t - gridAt
+      if (!holding && g >= 0 && !decided && skipAt === Infinity) {
+        decided = true
+        wall = readWall()
+        if (wall) {
+          const c = document.createElement('canvas')
+          outlines = createOutlines(c)
+          if (outlines) {
+            c.className = 'intro-grid'
+            overlay.appendChild(c)
+            layers.push(c)
+            outlines.setWall(wall, overlay.clientWidth, overlay.clientHeight)
+            reform = false
+          }
+        } else leaveAt = gridAt + LOGO_OUT_MS
       }
 
       // 'play' locks scrolling and holds the gallery's posters back; 'leave'
@@ -270,37 +292,26 @@ export default function Intro() {
       if (logoOut > 0) glitchLogo(logoOut, t)
       if (logoOut >= 1) dropLogo()
 
-      // Act 2: the blueprint draws in from the edges.
-      const g = t - gridAt
-      if (!holding && g >= 0 && !blueprintTried && skipAt === Infinity) {
-        blueprintTried = true
-        const c = document.createElement('canvas')
-        blueprint = createBlueprint(c)
-        if (blueprint) {
-          c.className = 'intro-grid'
-          overlay.appendChild(c)
-          layers.push(c)
-          measure()
-          reform = false
-        }
-      }
-
       // Act 3: the wipe, quicker when skipped. Its canvas takes over the
       // purple from the CSS (identical on the first frame).
       if (t >= leaveAt) {
         if (!wipeTried) {
           wipeTried = true
+          // Skipped before act 2: the wipe can still follow the gallery's
+          // pop-in if it's there.
+          if (!decided) {
+            decided = true
+            wall = readWall()
+          }
           const c = document.createElement('canvas')
           wipe = createWipe(c)
           if (wipe) {
             c.className = 'intro-bg'
             overlay.insertBefore(c, stage)
             layers.push(c)
-            // The busiest frame of the intro: reuse the posters the
-            // blueprint already read rather than measuring them again.
-            if (wall)
-              wipe.setWall(wall, overlay.clientWidth, overlay.clientHeight)
-            else measure()
+            // The busiest frame of the intro: reuse the posters already
+            // read rather than measuring them again.
+            wipe.setWall(wall, overlay.clientWidth, overlay.clientHeight)
             reform = false
           }
         }
@@ -319,14 +330,14 @@ export default function Intro() {
         }
       }
 
-      // The neon stays a beat after the wipe, then glitches out.
-      if (wipeDone) neonOutAt = Math.min(neonOutAt, t + OUTLINE_HOLD_MS)
+      // Once the wipe is through, the outlines glitch out.
+      if (wipeDone) neonOutAt = Math.min(neonOutAt, t)
       const neonOut = clamp01(
         (t - neonOutAt) / (skipAt === Infinity ? OUTLINE_OUT_MS : SKIP_OUT_MS),
       )
-      blueprint?.render(g, neonOut, t)
+      outlines?.render(g, neonOut, t)
 
-      if (wipeDone && neonOut >= 1 && logoOut >= 1) finish()
+      if (wipeDone && (!outlines || neonOut >= 1) && logoOut >= 1) finish()
     }
     raf = requestAnimationFrame(frame)
 

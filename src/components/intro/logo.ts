@@ -30,32 +30,28 @@ export const STAGE_UNITS = 290
 export const NEON = '#39ff14'
 
 /** Act 1, the spin: one full turn at a constant speed. */
-export const SPIN_MS = 1500
+export const SPIN_MS = 1000
 /**
  * On the homepage, if the gallery isn't ready when the spin ends, the logo
- * rests on its last pose for up to this long so the neon can land on the
+ * rests on its last pose for up to this long so the outlines can land on the
  * real posters; everything after shifts back by the wait.
  */
 export const GALLERY_WAIT_MS = 500
 /**
- * Act 2, the blueprint: the logo glitches out while the grid's lines draw in
- * from the screen's edges, crossing each other, each in LINE_DRAW_MS, the
- * last starting LINE_SPREAD_MS after the first...
+ * Act 2: the logo glitches out. On the homepage the poster outlines flash in
+ * meanwhile, all at once and glitching, then hold solid until act 3; other
+ * pages go to act 3 as soon as the logo is gone.
  */
-export const LOGO_OUT_MS = 240
-export const LINE_DRAW_MS = 320
-export const LINE_SPREAD_MS = 200
-/** ...then the parts that aren't poster edges fade, leaving the outlines. */
-export const EDGE_FADE_MS = 200
+export const LOGO_OUT_MS = 180
+export const FLASH_MS = 170
+export const FLASH_HOLD_MS = 170
 /**
- * Act 3 starts this long after the spin: 'leave' lets the gallery pop in
- * while the purple is wiped away from the centre, just ahead of the posters
- * (its pace follows their pop-in, so it has no fixed length).
+ * Act 3 then starts: 'leave' lets the gallery pop in while the purple is
+ * wiped away from the centre, pinned to the posters' pop-in (so it has no
+ * fixed length; without the gallery it has its own, see wipe.ts); once it's
+ * through, the outlines glitch out.
  */
-export const BLUEPRINT_MS = 780
-/** The outlines stay a beat after the wipe, then glitch out. */
-export const OUTLINE_HOLD_MS = 80
-export const OUTLINE_OUT_MS = 180
+export const OUTLINE_OUT_MS = 150
 /** Skipping: the wipe runs this much faster and the neon glitches out at once. */
 export const SKIP_RATE = 2.5
 export const SKIP_OUT_MS = 150

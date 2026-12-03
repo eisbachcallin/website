@@ -158,11 +158,12 @@ body:has(.gallery-stage) footer {
 
 /* ───────────── Intro: first-load 3D logo (src/components/intro) ───────────── */
 /* Hidden unless the head script set html[data-intro]: JS on, first visit this
-   session, motion welcome. 'play' while the logo spins and the blueprint
-   draws (scroll locked), 'leave' while the purple is wiped away. Sizes come
-   from inline vars set in Intro.tsx; so do --intro-bg (the CSS purple's
-   opacity, 0 once the wipe's canvas has taken over) and --intro-split (the
-   logo's RGB split as it glitches out). */
+   session, motion welcome. 'play' while the logo spins (and, on the
+   homepage, the poster outlines flash in; scroll locked), 'leave' while the
+   purple is wiped away.
+   Sizes come from inline vars set in Intro.tsx; so do --intro-bg (the CSS
+   purple's opacity, 0 once the wipe's canvas has taken over) and
+   --intro-split (the logo's RGB split as it glitches out). */
 
 .intro {
   display: none;
@@ -216,8 +217,8 @@ html[data-intro='leave'] .intro {
     drop-shadow(0 0 14px rgb(var(--intro-neon) / 0.45));
 }
 
-/* The blueprint and the poster outlines, full screen, in the gallery's
-   coordinates; and the purple as the wipe carves it, under the logo. */
+/* The poster outlines, full screen, in the gallery's coordinates; and the
+   purple as the wipe carves it, under the logo. */
 .intro-grid,
 .intro-bg {
   position: absolute;
