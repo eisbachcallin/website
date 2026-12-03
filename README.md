@@ -1,34 +1,71 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# Eisbach Callin
 
-## Getting Started
+The website of Eisbach Callin, an underground dance party in Munich since 2010.
+Built with [Next.js](https://nextjs.org/) (App Router).
 
-First, run the development server:
+## Getting started
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
+nvm use        # Node 24
+npm install
+npm run dev    # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Other scripts: `npm run build`, `npm run lint`, `npm run typecheck`, `npm test`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Adding an event
 
-This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
+Events are plain MDX files in `src/content/events/`. To add one, drop in a file
+named after the date, e.g. `src/content/events/2026-10-09.mdx`. The filename is
+the URL (`/2026-10-09`).
 
-## Learn More
+```mdx
+---
+date: 2026-10-09
+cover: '/2026-10-09.png' # the flyer, placed in /public
+mdxMeta:
+  title: 'Eisbach Callin presents …'
+  description: 'Sunny Red, Feierwerk, Hansastraße 39, Munich'
+---
 
-To learn more about Next.js, take a look at the following resources:
+Optional text about the night.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+<RenderDoors timeDoors='23' price='10' />
+<RenderLocation venueName='Sunny Red' address='Feierwerk Hansastr. 39' city='Munich' mapUrl='https://goo.gl/maps/…' />
+<RenderArtists artists={[{ name: 'Miso' }, { name: 'Noise Colors' }]} />
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js/) - your feedback and contributions are welcome!
+The frontmatter is checked when the site builds (`src/lib/events.ts`); a missing
+or misspelled field fails the build with a message naming the file. The MDX body
+can use `RenderDoors`, `RenderLocation`, `RenderArtists`, `RenderLinks` and
+`Image` (see `src/components/RenderMDX.tsx`).
 
-## Deploy on Vercel
+## The homepage gallery
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+The homepage is an endless wall of flyers (`src/components/gallery/`). The next
+event sits in the middle (or the latest one while nothing is announced, plus a
+googly-eyed "we're cooking something" tile next to it). Everything else is
+shuffled once per visit, and dragging far enough in any direction wraps back
+around. Tiles for About and Camp live on the wall too, with floating markers
+pointing at them. "By date" lines the flyers up newest → oldest, left to right.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
+It is drawn with WebGL (a real fisheye lens in the vertex shader), with a plain
+grid as fallback and a hidden list of links for keyboard and screen-reader users.
+
+- `math.ts`: lens, wrap-around grid, shuffle, snapping (unit tested in `math.test.ts`)
+- `engine.ts`: camera, input, springs, transitions, markers, the googly eyes
+- `renderer.ts`: WebGL drawing (shaders)
+- `textures.ts`: loads flyers at the size they're shown via the Next.js image optimizer
+- `specials.ts`: paints the About / Camp / "what's next" tiles
+
+The homepage re-renders hourly, so the centre flyer rolls over to the next event
+without a redeploy. `/past` redirects to the homepage.
+
+## Look and feel
+
+Colours are theme tokens (RGB channels in `src/app/globals.css`, used through
+Tailwind as `paper`, `surface`, `ink`, `muted`, `accent`, `on-accent` and
+`frame`), switched by `[data-theme]` for light and dark. Type is Bricolage
+Grotesque (`font-condensed` for poster-style headlines) with Geist Mono only for
+dates, times and prices. Flyers and photos keep sharp corners and a 1px `frame`
+border; UI elements are rounded.
