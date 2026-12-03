@@ -38,7 +38,7 @@ const photos: Photo[] = [
   {
     src: '/camp/3-02.png',
     height: 840,
-    alt: 'An old pool with “Kinderbecken” painted on it',
+    alt: 'An old pool with “kids’ pool” painted on it in German',
   },
   {
     src: '/camp/3-01.png',
@@ -81,7 +81,7 @@ const bounce = 'ease-[cubic-bezier(0.34,1.56,0.64,1)]'
 export default function CampPage() {
   return (
     <Page>
-      <div lang='de'>
+      <div>
         <div className='grid gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end lg:gap-16'>
           <h1 className='relative w-fit pt-4'>
             <span
@@ -99,11 +99,11 @@ export default function CampPage() {
 
           <div className='max-w-xl lg:pb-3'>
             <p className='text-balance text-2xl font-semibold tracking-tight sm:text-3xl'>
-              Danke, dass ihr alle da wart und bis zum nächsten Mal!
+              Thanks for being there, all of you. See you next time!
             </p>
             <p className='mt-4 text-base leading-relaxed text-ink/85 sm:text-lg'>
-              Fragen, Feedback, Liebesbriefe?{' '}
-              <span className='whitespace-nowrap'>Schreib uns an</span>
+              Questions, feedback, love letters?{' '}
+              <span className='whitespace-nowrap'>Write to us:</span>
             </p>
             <a
               href='mailto:mail@eisbachcallin.com'
@@ -145,10 +145,13 @@ export default function CampPage() {
                   width={PHOTO_WIDTH}
                   height={photo.height}
                   sizes='(min-width: 1328px) 290px, (min-width: 768px) calc(25vw - 30px), (min-width: 640px) calc(50vw - 36px), calc(50vw - 24px)'
-                  // The top row is above the fold on wide screens; its first two (one of which
-                  // is the LCP) are above the fold on phones too.
-                  loading={r === 0 ? 'eager' : 'lazy'}
-                  fetchPriority={r === 0 && c < 2 ? 'high' : 'auto'}
+                  // Above the fold: the top row on wide screens, the first two
+                  // photos of the first two columns on phones. The largest image
+                  // differs by screen size, so no preload (per the Next docs).
+                  loading={r === 0 || (c < 2 && r === 1) ? 'eager' : 'lazy'}
+                  fetchPriority={
+                    r === 0 || (c < 2 && r === 1) ? 'high' : 'auto'
+                  }
                   className={clsx(
                     'relative block h-auto w-full border border-frame bg-ink/[0.06] shadow-[0_18px_40px_-22px_rgb(0_0_0/0.55)] transition-transform duration-500 hover:z-10 hover:rotate-0 hover:scale-[1.04] motion-reduce:transition-none',
                     bounce,
@@ -161,7 +164,7 @@ export default function CampPage() {
         </div>
 
         <p className='font-condensed mt-12 text-balance text-center text-5xl font-bold leading-[0.95] tracking-[-0.03em] sm:mt-16 sm:text-7xl'>
-          Bis zum nächsten Mal.
+          Until next time.
         </p>
       </div>
     </Page>
