@@ -4,6 +4,7 @@ import clsx from 'clsx'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
+import { launchFlight } from '@/lib/flyerTransition'
 import {
   GalleryEngine,
   type GalleryItem,
@@ -11,6 +12,8 @@ import {
   type GallerySnapshot,
   type Marker,
 } from './engine'
+import type { AboutLive } from './aboutLive'
+import { paintAboutLoading } from './aboutTile'
 import FallbackGrid from './FallbackGrid'
 import { Dither } from './dither'
 import { paintSpecial, type SpecialKind } from './specials'
@@ -108,6 +111,8 @@ export default function Gallery({ items, featured }: Props) {
   const engineRef = useRef<GalleryEngine | null>(null)
   const markerRefs = useRef(new Map<number, HTMLButtonElement>())
   const controlsRef = useRef<HTMLDivElement>(null)
+  /** The About tile's little select, once it runs. */
+  const aboutRef = useRef<AboutLive | null>(null)
 
   // This component only ever renders in the browser (loaded with ssr: false),
   // so reading storage and the URL in initialisers is safe.
@@ -153,6 +158,17 @@ export default function Gallery({ items, featured }: Props) {
     const anchor = document.getElementById('gallery-anchor')
     if (!webgl || !stage || !canvas || !ditherCanvas || !anchor) return
     const all = live.current.items
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    // The About tile is a tiny character select (see aboutLive.ts), loaded
+    // the first time the tile is on screen; until its first frame it shows
+    // a "Now loading…" window, and if it can't run, the old painted tile.
+    const aboutItem = all.findIndex((i) => i.kind === 'about')
+    let about: AboutLive | null = null
+    let aboutState: 'idle' | 'loading' | 'live' | 'failed' = 'idle'
+    let aboutShown = false
+    let aboutHovered = false
+    let disposed = false
 
     let engine: GalleryEngine
     try {
@@ -166,29 +182,44 @@ export default function Gallery({ items, featured }: Props) {
         seed,
         mode: live.current.mode,
         restore: lastSnapshot.current,
-        reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        reducedMotion,
         // While the first-visit logo intro covers the page, keep the posters
         // back; they pop in as the purple irises out.
         holdIntro: document.documentElement.dataset.intro === 'play',
         colors: readColors(),
         callbacks: {
           onCenterChange: (item) => setCenter(item),
-          onHoverChange: (item) => setHovered(item),
+          onHoverChange: (item) => {
+            setHovered(item)
+            aboutHovered = item >= 0 && item === aboutItem
+            about?.setHovered(aboutHovered)
+          },
           onSettle: (item) => {
             const it = live.current.items[item]
             if (it.href.startsWith('/')) live.current.router.prefetch(it.href)
             // One announcement per stop; the focused index link already says it.
             if (!live.current.indexFocused) setAnnounced(captionText(it))
           },
-          onActivate: (item, { newTab }) => {
+          onActivate: (item, { newTab, rect, src }) => {
             const it = live.current.items[item]
             if (it.kind === 'teaser') {
               // Tapping the eyes makes them spin; the caption has the real link.
               if (newTab) window.open(it.href, '_blank', 'noopener')
               return
             }
-            if (newTab) window.open(it.href, '_blank', 'noopener')
-            else live.current.router.push(it.href)
+            // The About tile opens the about page on whoever it shows.
+            const href = it.kind === 'about' ? aboutHref(it.href) : it.href
+            if (newTab) {
+              window.open(href, '_blank', 'noopener')
+              return
+            }
+            // The event page flies the flyer in from where it was on the wall
+            // (with the image the wall already has, so it's in the cache).
+            if (it.kind === 'event' && it.href.startsWith('/') && rect && src)
+              launchFlight({ slug: it.slug, src, rect, at: performance.now() })
+            // Meanwhile the rest of the wall fades, leaving the one opened.
+            if (href.startsWith('/')) engine.depart()
+            live.current.router.push(href)
           },
           onFirstFrame: () => setReady(true),
           onFirstInteraction: () => setHint(false),
@@ -208,7 +239,6 @@ export default function Gallery({ items, featured }: Props) {
 
     // The quiet dithered backdrop between the posters. It waits for the logo
     // intro to let go, so the intro has the GPU to itself.
-    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
     const dither = Dither.create({
       canvas: ditherCanvas,
       camera: () => engine.drift(),
@@ -223,8 +253,8 @@ export default function Gallery({ items, featured }: Props) {
     startDither()
     queueMicrotask(() => setFocusRect(engine.centerRect()))
 
-    // The logo intro draws its neon blueprint on the wall's lines and the
-    // posters' outlines.
+    // The logo intro flashes the posters' outlines in where they will pop
+    // in, and its wipe follows their pop-in.
     const host = window as Window & { __ecGallery?: unknown }
     const api = {
       quads: () => engine.quads(),
@@ -235,21 +265,70 @@ export default function Gallery({ items, featured }: Props) {
 
     // The about/camp/teaser tiles are painted in the page's fonts and colours.
     let paintRun = 0
+    const paintItem = (i: number, run: number) => {
+      const item = all[i]
+      if (!isSpecial(item)) return
+      if (item.kind === 'about' && aboutState !== 'failed') {
+        engine.setPainted(
+          i,
+          about?.hasFrame ? about.canvas : paintAboutLoading(),
+        )
+        return
+      }
+      paintSpecial(item.kind, item.image)
+        .then(
+          (c) =>
+            run === paintRun &&
+            engineRef.current === engine &&
+            engine.setPainted(i, c),
+        )
+        .catch((err) => console.error(err))
+    }
     const paint = () => {
       const run = ++paintRun
-      all.forEach((item, i) => {
-        if (!isSpecial(item)) return
-        paintSpecial(item.kind, item.image)
-          .then(
-            (c) =>
-              run === paintRun &&
-              engineRef.current === engine &&
-              engine.setPainted(i, c),
-          )
-          .catch((err) => console.error(err))
-      })
+      all.forEach((_, i) => paintItem(i, run))
     }
     paint()
+
+    const aboutFailed = () => {
+      if (disposed || aboutState === 'failed') return
+      aboutState = 'failed'
+      const dead = about
+      about = null
+      aboutRef.current = null
+      queueMicrotask(() => dead?.dispose())
+      paintItem(aboutItem, paintRun)
+    }
+    const startAbout = () => {
+      aboutState = 'loading'
+      import('./aboutLive')
+        .then(({ createAboutLive }) => {
+          if (disposed) return
+          about = createAboutLive({
+            reducedMotion,
+            onFrame: (c) => engine.updatePainted(aboutItem, c),
+            onFail: aboutFailed,
+          })
+          aboutState = 'live'
+          aboutRef.current = about
+          about.setHovered(aboutHovered)
+          about.setShown(aboutShown)
+        })
+        .catch((err) => {
+          console.error(err)
+          aboutFailed()
+        })
+    }
+    const aboutHref = (href: string) =>
+      about?.hasFrame ? `${href}#${about.front}` : href
+    const stopWatching =
+      aboutItem >= 0
+        ? engine.watchItem(aboutItem, (shown) => {
+            aboutShown = shown
+            about?.setShown(shown)
+            if (shown && aboutState === 'idle') startAbout()
+          })
+        : null
 
     const markers: Marker[] = []
     markerRefs.current.forEach((el, item) => markers.push({ item, el }))
@@ -302,6 +381,11 @@ export default function Gallery({ items, featured }: Props) {
     return () => {
       save()
       paintRun++
+      disposed = true
+      stopWatching?.()
+      about?.dispose()
+      about = null
+      aboutRef.current = null
       window.removeEventListener('pagehide', save)
       themeObserver.disconnect()
       index?.removeEventListener('focusin', onIndexFocus)
@@ -423,15 +507,22 @@ export default function Gallery({ items, featured }: Props) {
             data-state='hidden'
             onClick={(e) => {
               const state = e.currentTarget.dataset.state
+              const about = aboutRef.current
               if (state === 'on' && item.kind !== 'teaser')
-                router.push(item.href)
+                router.push(
+                  item.kind === 'about' && about?.hasFrame
+                    ? `${item.href}#${about.front}`
+                    : item.href,
+                )
               else engineRef.current?.focusItem(i)
               setHint(false)
             }}
-            className='gallery-marker group/marker pointer-events-auto cursor-pointer transition-opacity duration-300 data-[state=hidden]:pointer-events-none data-[state=hidden]:opacity-0'
+            // A point (zero size): only the pill hanging off it takes the
+            // pointer, not an invisible pill-sized box beside it.
+            className='gallery-marker group/marker pointer-events-auto size-0 cursor-pointer overflow-visible transition-opacity duration-300 data-[state=hidden]:pointer-events-none data-[state=hidden]:opacity-0'
           >
             {/* Anchor: above the poster ("on") or centred on the edge point ("edge"). */}
-            <span className='block -translate-x-1/2 -translate-y-[calc(100%+6px)] transition-transform duration-300 group-data-[state=edge]/marker:-translate-y-1/2'>
+            <span className='block w-max -translate-x-1/2 -translate-y-[calc(100%+6px)] transition-transform duration-300 group-data-[state=edge]/marker:-translate-y-1/2'>
               <span className='gallery-marker-bob flex items-center gap-1.5 whitespace-nowrap rounded-full border border-ink/10 bg-surface/95 py-1.5 pl-2.5 pr-1.5 text-sm font-semibold text-ink shadow-[0_10px_30px_-10px_rgb(0_0_0/0.35)]'>
                 <span aria-hidden className='text-base leading-none'>
                   {MARKERS[item.kind].emoji}

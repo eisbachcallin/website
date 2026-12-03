@@ -1,9 +1,10 @@
 /**
  * WebGL2 renderer: draws each visible poster as a finely subdivided quad and
- * bends it through the fisheye lens in the vertex shader, so poster edges
- * really curve (a true lens, not just scaling).
+ * wraps it round the ball (see Lens in math.ts) in the vertex shader, so
+ * poster edges really curve (a true lens, not just scaling).
  */
 
+import { RIM_FADE_END, RIM_FADE_START } from './math'
 import type { TextureInfo } from './textures'
 
 export interface DrawTile {
@@ -24,19 +25,23 @@ export interface DrawTile {
   glitch?: number
   /** Holographic foil on hover: [amount 0..1, pointer u, pointer v] (0..1 across the poster). */
   fx?: [number, number, number]
+  /** Hover lift, 0..~1.2: a soft drop shadow under the poster grows with it. */
+  shadow?: number
+  /** Which copy of the poster this is (the engine's own bookkeeping). */
+  key?: string
 }
 
 export interface FrameParams {
   /** Lens centre on screen (CSS px). */
   cx: number
   cy: number
-  /** Offset of the bubble's centre from (cx, cy) — makes it wobble. */
+  /** Offset of the ball's centre from (cx, cy) — makes it wobble. */
   offX: number
   offY: number
-  lx: number
-  ly: number
+  /** The lens (see Lens in math.ts): centre magnification and ball radius. */
   s: number
-  mode: number
+  R: number
+  /** How strongly posters sink into the paper on the way to the rim (0..1). */
   fog: number
   bg: [number, number, number]
   border: [number, number, number]
@@ -50,42 +55,44 @@ export interface FrameParams {
 const SEG_X = 12
 const SEG_Y = 16
 
+const glsl = (v: number) => v.toFixed(4)
+
 const VERT = `#version 300 es
 precision highp float;
 in vec2 aPos;
 uniform vec2 uResolution;
 uniform vec2 uCenter;
 uniform vec2 uLensOff;
-uniform vec2 uLensL;
-uniform float uS;
-uniform float uMode;
+uniform float uR;     // ball radius (view px)
+uniform float uS;     // magnification at the centre
 uniform vec2 uTilePos;
 uniform vec2 uTileSize;
 uniform vec2 uTilt;  // hover lean: rotateX, rotateY (radians)
 out vec2 vUv;
-out float vR;
+out float vT;
+const float HORIZON = 1.5707963;
 void main() {
-  // Lean toward the pointer (a small perspective tilt), then through the lens.
+  // Lean toward the pointer (a small perspective tilt), then round the ball:
+  // the angle θ = |p| / R, shown at s·R·sin θ in the same direction (lensForward).
   vec2 local = (aPos - 0.5) * uTileSize;
   float depth = local.x * sin(uTilt.y) - local.y * sin(uTilt.x);
   float persp = 2.8 * max(uTileSize.x, 1.0);
   local *= persp / (persp + depth);
   vec2 p = uTilePos + local - uLensOff;
-  vec2 q = p / uLensL;
-  q.y *= 1.0 - uMode;
-  float r2 = dot(q, q);
-  float k = uS / sqrt(1.0 + (uS * uS - 1.0) * r2);
-  vec2 sp = uCenter + uLensOff + p * k;
+  float th = length(p) / uR;
+  // sin(min(θ, π/2)) / θ: past the rim a vertex stays on it, never folds back.
+  float k = th < 1e-4 ? 1.0 - th * th / 6.0 : sin(min(th, HORIZON)) / th;
+  vec2 sp = uCenter + uLensOff + uS * k * p;
   vec2 clip = sp / uResolution * 2.0 - 1.0;
   gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
   vUv = aPos;
-  vR = sqrt(r2);
+  vT = th / HORIZON;
 }`
 
 const FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
-in float vR;
+in float vT;        // θ / HORIZON: 0 at the centre, 1 at the rim
 uniform sampler2D uTex;
 uniform float uTexMix;
 uniform vec4 uUvRect;
@@ -103,6 +110,9 @@ uniform float uGlitch;  // 0..1 pop-in glitch
 uniform float uSeed;
 uniform float uTime;
 uniform vec3 uFoil;     // hover foil: amount, pointer u, pointer v
+uniform vec2 uTileSize; // this quad's size (view px)
+uniform vec4 uShadow;   // drop shadow pass: alpha (0: a poster), blur, corner radius (view px), -
+uniform vec2 uShadowHalf; // … and the half-size of the shape casting it (view px)
 out vec4 outColor;
 
 float hash(vec2 p) {
@@ -146,6 +156,22 @@ void eye(vec2 p, vec2 c, vec2 look, inout vec3 col) {
 }
 
 void main() {
+  // Round the back of the ball (only reached between vertices that straddle
+  // the rim): nothing to draw.
+  if (vT >= ${glsl(RIM_FADE_END)}) discard;
+  float rim = smoothstep(${glsl(RIM_FADE_START)}, ${glsl(RIM_FADE_END)}, vT);
+  float fog = mix(smoothstep(0.42, ${glsl(RIM_FADE_END)}, vT) * uFog, 1.0, rim);
+  if (uShadow.x > 0.0) {
+    // The hovered poster's drop shadow: a blurred rounded box on the paper
+    // (premultiplied black, so it darkens whatever is behind the canvas).
+    vec2 q = (vUv - 0.5) * uTileSize;
+    vec2 d = abs(q) - (uShadowHalf - uShadow.z);
+    float sd = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - uShadow.z;
+    float a = uShadow.x * (1.0 - smoothstep(-uShadow.y, uShadow.y, sd));
+    a *= (1.0 - fog) * (1.0 - rim);
+    outColor = vec4(0.0, 0.0, 0.0, a);
+    return;
+  }
   vec3 empty = mix(uBg, uBorder, 0.14);
   vec3 col = empty;
   // Pop-in glitch: a few horizontal slices jump sideways, colours split.
@@ -204,11 +230,11 @@ void main() {
   float edge = min(dpx.x, dpx.y);
   float bw = max(1.0, uDpr);
   col = mix(col, uBorder, 1.0 - smoothstep(bw - 0.5, bw + 0.5, edge));
-  // Far-out posters sink into the background, which sells the bubble; they
-  // also thin out a little, so the dithered backdrop shows through.
-  float fog = smoothstep(0.85, 2.4, vR) * uFog;
+  // On the way round the ball posters sink into the paper, which sells the
+  // curve, and thin out so the dithered backdrop shows through; just before
+  // the rim they are gone, so it never shows a hard edge.
   col = mix(col, uBg, fog);
-  float a = uAlpha * clamp(edge, 0.0, 1.0) * (1.0 - 0.45 * fog);
+  float a = uAlpha * clamp(edge, 0.0, 1.0) * (1.0 - 0.45 * fog) * (1.0 - rim);
   outColor = vec4(col * a, a);
 }`
 
@@ -228,9 +254,8 @@ const UNIFORMS = [
   'uResolution',
   'uCenter',
   'uLensOff',
-  'uLensL',
+  'uR',
   'uS',
-  'uMode',
   'uTilePos',
   'uTileSize',
   'uTex',
@@ -251,6 +276,8 @@ const UNIFORMS = [
   'uSeed',
   'uTime',
   'uFoil',
+  'uShadow',
+  'uShadowHalf',
 ] as const
 type UniformName = (typeof UNIFORMS)[number]
 
@@ -363,9 +390,8 @@ export class Renderer {
     gl.uniform2f(u.uResolution, this.width, this.height)
     gl.uniform2f(u.uCenter, frame.cx, frame.cy)
     gl.uniform2f(u.uLensOff, frame.offX, frame.offY)
-    gl.uniform2f(u.uLensL, frame.lx, frame.ly)
+    gl.uniform1f(u.uR, Math.max(1, frame.R))
     gl.uniform1f(u.uS, Math.max(1, frame.s))
-    gl.uniform1f(u.uMode, frame.mode)
     gl.uniform3fv(u.uBg, frame.bg)
     gl.uniform3fv(u.uBorder, frame.border)
     gl.uniform3fv(u.uInk, frame.ink)
@@ -375,9 +401,19 @@ export class Renderer {
     gl.uniform1i(u.uTex, 0)
     gl.activeTexture(gl.TEXTURE0)
 
+    gl.uniform4f(u.uShadow, 0, 0, 0, 0)
+    // Shadows read on light paper at a quarter strength; dark paper needs
+    // more to show at all.
+    const [br, bgG, bb] = frame.bg
+    const shadowAlpha =
+      0.2126 * br + 0.7152 * bgG + 0.0722 * bb < 0.4 ? 0.5 : 0.24
     let eyesOn = false
     for (const t of tiles) {
       if (t.alpha <= 0.001 || t.w <= 0.5 || t.h <= 0.5) continue
+      if (t.shadow && t.shadow > 0.002) {
+        this.drawShadow(t, frame.s, shadowAlpha * t.alpha)
+        gl.uniform4f(u.uShadow, 0, 0, 0, 0)
+      }
       const info = texture(t.item)
       if (info) {
         gl.bindTexture(gl.TEXTURE_2D, info.tex)
@@ -423,6 +459,33 @@ export class Renderer {
     }
     gl.uniform1f(u.uEyes, 0)
     gl.bindVertexArray(null)
+  }
+
+  /**
+   * A small, soft drop shadow under a lifted (hovered) poster: a blurred
+   * rounded box a touch bigger than the tile, a few px further down, drawn
+   * round the ball like the poster itself. Its size, drop and strength grow
+   * with the lift.
+   */
+  private drawShadow(t: DrawTile, s: number, alpha: number) {
+    const gl = this.gl
+    const u = this.u
+    const lift = Math.max(0, t.shadow ?? 0)
+    // In screen px at the centre of the ball (view px × s there).
+    const px = 1 / Math.max(1, s)
+    const blur = (5 + 9 * lift) * px
+    const spread = (1 + 2 * lift) * px
+    const drop = (2 + 6 * lift) * px
+    const hw = t.w / 2 + spread
+    const hh = t.h / 2 + spread
+    const pad = blur * 1.2
+    gl.uniform4f(u.uShadow, alpha * Math.min(1, lift), blur, 4 * px, 0)
+    gl.uniform2f(u.uShadowHalf, hw, hh)
+    gl.uniform2f(u.uTilt, 0, 0)
+    gl.uniform2f(u.uTilePos, t.x, t.y + drop)
+    gl.uniform2f(u.uTileSize, 2 * (hw + pad), 2 * (hh + pad))
+    gl.uniform1f(u.uAlpha, 1)
+    gl.drawElements(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0)
   }
 
   /**

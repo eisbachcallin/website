@@ -5,16 +5,22 @@ import {
   cellItem,
   chooseStride,
   galleryOrder,
+  HORIZON,
+  lensAngle,
+  lensBounds,
   lensForward,
-  lensHorizon,
   lensInverse,
+  lensInverseClamped,
+  lensInverseSoft,
   lensScale,
   mod,
   nearestCell,
   nearestCopy,
   rubberClamp,
+  rimDistance,
   rubberUnclamp,
   shortestPeriod,
+  sinc,
   VelocityTracker,
   type Lattice,
   type Lens,
@@ -24,57 +30,166 @@ import { Spring } from './spring.ts'
 const close = (a: number, b: number, eps = 1e-6) =>
   assert.ok(Math.abs(a - b) < eps, `${a} ≉ ${b}`)
 
-describe('lens', () => {
-  const lens: Lens = { s: 1.35, lx: 400, ly: 300, mode: 0 }
+describe('lens (ball)', () => {
+  const lens: Lens = { s: 1.27, R: 800 }
+  const points = [
+    [0, 0],
+    [10, -20],
+    [350, 280],
+    [-600, 500],
+    [900, -300],
+    [-1, 1200],
+    [1230, 50],
+  ]
 
-  it('magnifies the centre by s and keeps the lens edge in place', () => {
-    close(lensScale(0, 1.35), 1.35)
-    close(lensScale(1, 1.35), 1)
-    const [x] = lensForward(400, 0, lens)
-    close(x, 400)
+  it('magnifies the centre by s, the same in x and y', () => {
+    const [x] = lensForward(0.01, 0, lens)
+    const [, y] = lensForward(0, 0.01, lens)
+    close(x / 0.01, 1.27, 1e-9)
+    close(y / 0.01, 1.27, 1e-9)
+    close(lensScale(0, 0, lens), 1.27)
   })
 
-  it('inverse undoes forward (round bubble and row bulge)', () => {
-    for (const mode of [0, 0.5, 1]) {
-      const l = { ...lens, mode }
-      for (const [x, y] of [
-        [0, 0],
-        [10, -20],
-        [350, 280],
-        [-900, 600],
-        [2000, -1500],
-      ]) {
-        const [sx, sy] = lensForward(x, y, l)
-        const inv = lensInverse(sx, sy, l)
-        assert.ok(inv)
-        close(inv[0], x, 1e-6 * Math.max(1, Math.abs(x)))
-        close(inv[1], y, 1e-6 * Math.max(1, Math.abs(y)))
+  it('wraps distance d onto the angle d/R and shows it at s·R·sin(d/R)', () => {
+    for (const [x, y] of points) {
+      const d = Math.hypot(x, y)
+      if (d === 0 || d / lens.R >= HORIZON) continue
+      const [sx, sy] = lensForward(x, y, lens)
+      close(Math.hypot(sx, sy), lens.s * lens.R * Math.sin(d / lens.R), 1e-9)
+      close(Math.atan2(sy, sx), Math.atan2(y, x), 1e-12) // direction kept
+      close(lensAngle(x, y, lens), d / lens.R)
+      close(rimDistance(sx, sy, lens), Math.sin(d / lens.R), 1e-12)
+    }
+  })
+
+  it('is isotropic: the same in every direction', () => {
+    for (const d of [100, 500, 1100]) {
+      const [ax] = lensForward(d, 0, lens)
+      const [, by] = lensForward(0, d, lens)
+      const [cx, cy] = lensForward(d / Math.SQRT2, d / Math.SQRT2, lens)
+      close(ax, by, 1e-9)
+      close(Math.hypot(cx, cy), ax, 1e-9)
+    }
+  })
+
+  it('does not depend on the screen, only on s and R', () => {
+    const big = { ...lens, R: 1600 }
+    const [a] = lensForward(300, 0, lens)
+    const [b] = lensForward(600, 0, big)
+    close(b, 2 * a, 1e-9) // scaling R scales the picture
+  })
+
+  it('inverse undoes forward exactly, everywhere on the front of the ball', () => {
+    for (const [x, y] of points) {
+      if (lensAngle(x, y, lens) >= HORIZON * 0.999) continue
+      const [sx, sy] = lensForward(x, y, lens)
+      const inv = lensInverse(sx, sy, lens)
+      assert.ok(inv, `(${x}, ${y})`)
+      close(inv[0], x, 1e-9 * Math.max(1, Math.abs(x)))
+      close(inv[1], y, 1e-9 * Math.max(1, Math.abs(y)))
+    }
+    // And screen → view → screen, on a dense grid inside the rim.
+    const rim = lens.s * lens.R
+    for (let i = -20; i <= 20; i++) {
+      for (let j = -20; j <= 20; j++) {
+        const sx = (i / 20) * rim * 0.999
+        const sy = (j / 20) * rim * 0.999
+        const v = lensInverse(sx, sy, lens)
+        if (!v) {
+          assert.ok(Math.hypot(sx, sy) >= rim)
+          continue
+        }
+        const [bx, by] = lensForward(v[0], v[1], lens)
+        close(bx, sx, 1e-7)
+        close(by, sy, 1e-7)
       }
     }
   })
 
-  it('maps the infinite plane inside a finite horizon', () => {
-    const [far] = lensForward(1e7, 0, lens)
-    assert.ok(far / lens.lx < lensHorizon(lens.s))
-    assert.equal(
-      lensInverse(lens.lx * lensHorizon(lens.s) * 1.01, 0, lens),
-      null,
-    )
+  it('keeps a centred square square; round the ball posters shrink both ways', () => {
+    const [w] = lensForward(150, 0, lens)
+    const [, h] = lensForward(0, 150, lens)
+    close(w, h, 1e-12)
+    const [cx, cy] = lensForward(150, 150, lens)
+    close(cx, cy, 1e-12)
+    // A poster to the right of the centre: narrower (cos θ) and shorter (sin θ / θ).
+    const x = 500
+    const [l] = lensForward(x - 1, 0, lens)
+    const [r] = lensForward(x + 1, 0, lens)
+    const [, t] = lensForward(x, -1, lens)
+    const [, b] = lensForward(x, 1, lens)
+    const th = x / lens.R
+    close((r - l) / 2, lens.s * Math.cos(th), 1e-5)
+    close((b - t) / 2, lens.s * sinc(th), 1e-5)
+    assert.ok((r - l) / 2 < (b - t) / 2 && (b - t) / 2 < lens.s)
   })
 
-  it('is the identity when s = 1', () => {
-    const [x, y] = lensForward(123, -45, { ...lens, s: 1 })
-    close(x, 123)
-    close(y, -45)
-  })
-
-  it('never folds: screen radius grows monotonically with view radius', () => {
+  it('hides what lies past the rim and never folds back', () => {
+    const rim = lens.s * lens.R
+    assert.equal(lensInverse(rim * 1.001, 0, lens), null)
+    assert.equal(lensInverse(rim * 0.8, rim * 0.8, lens), null)
+    assert.ok(lensInverse(rim * 0.999, 0, lens))
+    // Past the horizon a point stays on the rim, in its own direction.
+    const [fx, fy] = lensForward(5000, 3000, lens)
+    close(Math.hypot(fx, fy), rim, 1e-9)
+    close(Math.atan2(fy, fx), Math.atan2(3000, 5000), 1e-12)
+    // Screen radius grows monotonically up to the rim, then stays.
     let prev = -1
-    for (let x = 0; x < 5000; x += 10) {
+    for (let x = 0; x < 3000; x += 10) {
       const [sx] = lensForward(x, 0, lens)
-      assert.ok(sx > prev)
+      if (x / lens.R < HORIZON) assert.ok(sx > prev)
+      else close(sx, rim, 1e-9)
       prev = sx
     }
+    // A clamped inverse pulls outside points onto the rim (θ = π/2).
+    const [cx, cy] = lensInverseClamped(rim * 2, rim, lens)
+    close(lensAngle(cx, cy, lens), HORIZON, 1e-9)
+    close(Math.atan2(cy, cx), Math.atan2(1, 2), 1e-12)
+  })
+
+  it('soft inverse matches inside and keeps going past the rim', () => {
+    const [sx, sy] = lensForward(300, -200, lens)
+    const a = lensInverseSoft(sx, sy, lens)
+    close(a[0], 300, 1e-6)
+    close(a[1], -200, 1e-6)
+    // No jump where it hands over to the straight continuation.
+    const rim = lens.s * lens.R
+    const [u] = lensInverseSoft(rim * 0.9 - 1e-6, 0, lens)
+    const [v] = lensInverseSoft(rim * 0.9 + 1e-6, 0, lens)
+    close(u, v, 1e-3)
+    let prev = -Infinity
+    for (let x = 0; x < 3 * lens.s * lens.R; x += 25) {
+      const [vx] = lensInverseSoft(x, 0, lens)
+      assert.ok(vx > prev && Number.isFinite(vx))
+      prev = vx
+    }
+  })
+
+  it('finds the part of the plane a screen rectangle shows', () => {
+    // A phone-sized screen inside the rim: the box spans its corners' preimages.
+    const b = lensBounds(lens, -195, -420, 195, 424)
+    const corner = lensInverse(195, 424, lens)!
+    close(b.x1, corner[0], 1e-6)
+    close(b.y1, corner[1], 1e-6)
+    // A screen wider than the ball: its rim (θ = π/2) bounds what shows.
+    const w = lensBounds(lens, -2000, -300, 2000, 300)
+    close(w.x1, HORIZON * lens.R, 1e-6)
+    close(w.x0, -HORIZON * lens.R, 1e-6)
+    // Every visible screen point maps inside the box.
+    for (let i = 0; i < 200; i++) {
+      const sx = -2000 + ((i * 37) % 4000)
+      const sy = -300 + ((i * 53) % 600)
+      const v = lensInverse(sx, sy, lens)
+      if (!v) continue
+      assert.ok(v[0] >= w.x0 - 1e-6 && v[0] <= w.x1 + 1e-6)
+      assert.ok(v[1] >= w.y0 - 1e-6 && v[1] <= w.y1 + 1e-6)
+    }
+  })
+
+  it('sinc is sin(t)/t and 1 at the centre', () => {
+    close(sinc(0), 1)
+    close(sinc(1e-6), 1)
+    close(sinc(1), Math.sin(1))
   })
 })
 

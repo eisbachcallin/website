@@ -1,6 +1,7 @@
 /**
- * Pure math for the poster gallery: the fisheye lens, the wrap-around
- * (torus) grid, snapping and rubber-banding. No DOM, no WebGL — unit tested.
+ * Pure math for the poster gallery: the ball the wall is wrapped round, the
+ * wrap-around (torus) grid, snapping and rubber-banding. No DOM, no WebGL —
+ * unit tested.
  *
  * Coordinate spaces (all in CSS pixels, y points down):
  * - world: an unbounded plane the posters live on.
@@ -15,63 +16,166 @@ export const clamp = (v: number, lo: number, hi: number) =>
 
 /* ───────────────────────────── Lens ───────────────────────────── */
 
+/**
+ * The wall is wrapped round a ball and seen straight on (an orthographic
+ * globe). A view point at distance d from the lens centre lands at the angle
+ * θ = d / R round the ball and shows at the screen offset ρ = s·R·sin θ, in
+ * the same direction. So the centre is magnified by s, things foreshorten
+ * towards the rim (θ = π/2, a circle of radius s·R on screen) — along the
+ * way to it (cos θ) and, less, across it (sin θ / θ) — and whatever lies
+ * further out is round the back, out of sight. R is a fixed number of
+ * posters, so the curvature is the same on every screen, and the grid and
+ * the date row are wrapped round the same ball.
+ */
 export interface Lens {
-  /** Magnification at the centre. 1 = no lens. */
+  /** Magnification at the centre. 1 = no lens (with a huge R). */
   s: number
-  /** Half-extents the lens is normalised to (px). */
-  lx: number
-  ly: number
-  /** 0 = round bubble (both axes), 1 = horizontal-only bulge (row mode). */
-  mode: number
+  /** Radius of the ball, in view px. */
+  R: number
 }
 
-/** Normalised lens radius of a view-space point. */
-export function lensRadius(x: number, y: number, lens: Lens): number {
-  const qx = x / lens.lx
-  const qy = (y / lens.ly) * (1 - lens.mode)
-  return Math.sqrt(qx * qx + qy * qy)
+/** The angle round the ball where the rim is: past it, nothing shows. */
+export const HORIZON = Math.PI / 2
+
+/**
+ * Towards the rim posters sink into the paper and thin out; by this share of
+ * the way round to the rim (θ / HORIZON) they are gone. The renderer fades
+ * with it, the engine culls and stops hit testing with it.
+ */
+export const RIM_FADE_START = 0.8
+export const RIM_FADE_END = 0.985
+
+/** sin(t) / t, without the 0/0 at the centre. */
+export function sinc(t: number): number {
+  return Math.abs(t) < 1e-4 ? 1 - (t * t) / 6 : Math.sin(t) / t
+}
+
+/** Angle (radians) round the ball of a view point relative to the lens centre. */
+export function lensAngle(x: number, y: number, lens: Lens): number {
+  return Math.hypot(x, y) / lens.R
 }
 
 /**
- * Scale factor k(r) = s / sqrt(1 + (s² − 1) r²).
- * k(0) = s (magnified centre), k(1) = 1 (lens edge stays put), and the image of
- * the infinite plane is bounded, like a real fisheye: f(r) = r·k(r) → s/√(s²−1).
+ * View → screen offset. Points past the rim stay on it (as in the vertex
+ * shader), so nothing folds back or stretches across the screen.
  */
-export function lensScale(r: number, s: number): number {
-  return s / Math.sqrt(1 + (s * s - 1) * r * r)
-}
-
-/** View → screen offset. Points move radially; the direction is preserved. */
 export function lensForward(
   x: number,
   y: number,
   lens: Lens,
 ): [number, number] {
-  const k = lensScale(lensRadius(x, y, lens), lens.s)
+  const th = lensAngle(x, y, lens)
+  const k = lens.s * (th > HORIZON ? 1 / th : sinc(th)) // s·sin(min(θ, π/2)) / θ
   return [x * k, y * k]
 }
 
 /**
- * Screen offset → view. Exact closed form: with r₀ = |q(screen)| = f(r),
- * view = screen / sqrt(s² − (s² − 1) r₀²). Returns null beyond the horizon
- * (points on screen that show "infinitely far" content).
+ * The larger of the two local magnifications at a view point (across the
+ * way to the rim; along it, cos θ, is smaller): what a texture there needs.
+ * s at the centre.
+ */
+export function lensScale(x: number, y: number, lens: Lens): number {
+  return lens.s * sinc(Math.min(lensAngle(x, y, lens), HORIZON))
+}
+
+/**
+ * How far out a screen offset is: 0 at the centre, 1 on the rim, more
+ * outside the ball. (Inside it, sin θ.)
+ */
+export function rimDistance(x: number, y: number, lens: Lens): number {
+  return Math.hypot(x, y) / (lens.s * lens.R)
+}
+
+/** Screen offset → view, given its rimDistance q ≤ 1 (θ = asin q). */
+function unproject(
+  x: number,
+  y: number,
+  q: number,
+  lens: Lens,
+): [number, number] {
+  const k = lens.s * sinc(Math.asin(Math.min(1, q)))
+  return [x / k, y / k]
+}
+
+/**
+ * Screen offset → view: the exact inverse of lensForward. Null on or past the
+ * rim (nothing of the wall shows there).
  */
 export function lensInverse(
   x: number,
   y: number,
   lens: Lens,
 ): [number, number] | null {
-  const r0 = lensRadius(x, y, lens)
-  const s2 = lens.s * lens.s
-  const d = s2 - (s2 - 1) * r0 * r0
-  if (d <= 1e-4) return null
-  const t = 1 / Math.sqrt(d)
-  return [x * t, y * t]
+  const q = rimDistance(x, y, lens)
+  if (q >= 1) return null
+  return unproject(x, y, q, lens)
 }
 
-/** Largest normalised screen radius that still maps to a finite point. */
-export function lensHorizon(s: number): number {
-  return s <= 1 ? Infinity : s / Math.sqrt(s * s - 1)
+/** As lensInverse, but a point past the rim is first pulled in onto it. */
+export function lensInverseClamped(
+  x: number,
+  y: number,
+  lens: Lens,
+): [number, number] {
+  const q = rimDistance(x, y, lens)
+  if (q < 1) return unproject(x, y, q, lens)
+  return unproject(x / q, y / q, 1, lens)
+}
+
+/**
+ * For dragging: the exact inverse up to `limit` of the way to the rim, then
+ * straight on along the ray from the centre at the rate it had there. A
+ * finger near or past the rim then moves the wall at a sane speed instead of
+ * flinging it round the back of the ball.
+ */
+export function lensInverseSoft(
+  x: number,
+  y: number,
+  lens: Lens,
+  limit = 0.9,
+): [number, number] {
+  const q = rimDistance(x, y, lens)
+  if (q <= limit) return unproject(x, y, q, lens)
+  // View distance R·asin(q), continued along its tangent at q = limit.
+  const d =
+    lens.R * (Math.asin(limit) + (q - limit) / Math.sqrt(1 - limit * limit))
+  const r = Math.hypot(x, y)
+  return [(x / r) * d, (y / r) * d]
+}
+
+/**
+ * The part of the view plane a screen rectangle shows (offsets from the lens
+ * centre), as a bounding box: the rectangle's outline, with whatever of it
+ * lies past the rim pulled in onto the rim, mapped back through the lens.
+ */
+export function lensBounds(
+  lens: Lens,
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+  steps = 16,
+): { x0: number; x1: number; y0: number; y1: number } {
+  let x0 = Infinity
+  let x1 = -Infinity
+  let y0 = Infinity
+  let y1 = -Infinity
+  const add = (sx: number, sy: number) => {
+    const [vx, vy] = lensInverseClamped(sx, sy, lens)
+    if (vx < x0) x0 = vx
+    if (vx > x1) x1 = vx
+    if (vy < y0) y0 = vy
+    if (vy > y1) y1 = vy
+  }
+  if (left <= 0 && right >= 0 && top <= 0 && bottom >= 0) add(0, 0)
+  for (let i = 0; i < steps; i++) {
+    const f = i / steps
+    add(left + (right - left) * f, top)
+    add(right, top + (bottom - top) * f)
+    add(right - (right - left) * f, bottom)
+    add(left, bottom - (bottom - top) * f)
+  }
+  return { x0, x1, y0, y1 }
 }
 
 /* ─────────────────────── Wrap-around grid ─────────────────────── */

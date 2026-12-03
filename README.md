@@ -49,14 +49,16 @@ shuffled once per visit, and dragging far enough in any direction wraps back
 around. Tiles for About and Camp live on the wall too, with floating markers
 pointing at them. "By date" lines the flyers up newest → oldest, left to right.
 
-It is drawn with WebGL (a real fisheye lens in the vertex shader), with a plain
-grid as fallback and a hidden list of links for keyboard and screen-reader users.
+It is drawn with WebGL (the wall wrapped round a ball in the vertex shader),
+with a plain grid as fallback and a hidden list of links for keyboard and
+screen-reader users.
 
 - `math.ts`: lens, wrap-around grid, shuffle, snapping (unit tested in `math.test.ts`)
 - `engine.ts`: camera, input, springs, transitions, markers, the googly eyes
 - `renderer.ts`: WebGL drawing (shaders)
 - `textures.ts`: loads flyers at the size they're shown via the Next.js image optimizer
 - `specials.ts`: paints the About / Camp / "what's next" tiles
+- `aboutLive.ts`, `aboutTile.ts`: the About tile's live mini character select
 
 The homepage re-renders hourly, so the centre flyer rolls over to the next event
 without a redeploy. `/past` redirects to the homepage.

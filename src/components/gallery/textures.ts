@@ -25,6 +25,8 @@ export function tierFor(px: number) {
 
 interface Slot {
   tex: WebGLTexture
+  /** The image it was made from ('' for a painted tile). */
+  url: string
   tier: number
   width: number
   height: number
@@ -47,6 +49,7 @@ interface Upload {
   item: number
   tier: number
   img: HTMLImageElement
+  url: string
 }
 
 export interface TextureOptions {
@@ -121,6 +124,15 @@ export class TextureManager {
     e.lastUsed = this.frame
   }
 
+  /**
+   * URL of the sharpest image of an item uploaded so far (so the browser has
+   * it cached), or null for painted tiles and posters not loaded yet.
+   */
+  src(item: number): string | null {
+    const e = this.entries[item]
+    return (e.hi ?? e.base)?.url || null
+  }
+
   get(item: number): TextureInfo | null {
     const e = this.entries[item]
     const slot = e.hi ?? e.base
@@ -182,12 +194,13 @@ export class TextureManager {
     this.seeded.delete(item)
     const img = new Image()
     img.decoding = 'async'
-    img.src = seeded?.url ?? optimizedUrl(this.covers[item], TIERS[tier])
+    const url = seeded?.url ?? optimizedUrl(this.covers[item], TIERS[tier])
+    img.src = url
     img
       .decode()
       .then(() => {
         // Stays "loading" until uploaded, so it isn't fetched twice.
-        if (!this.destroyed) this.uploads.push({ item, tier, img })
+        if (!this.destroyed) this.uploads.push({ item, tier, img, url })
       })
       .catch(() => {
         e.failures++
@@ -199,14 +212,20 @@ export class TextureManager {
       })
   }
 
-  private upload({ item, tier, img }: Upload) {
+  private upload({ item, tier, img, url }: Upload) {
     const gl = this.gl
     const e = this.entries[item]
     e.loading = -1
     if (gl.isContextLost()) return
     const isBase = tier <= BASE_TIER
     if (isBase ? e.base : e.hi && e.hi.tier >= tier) return
-    const slot = this.createSlot(img, img.naturalWidth, img.naturalHeight, tier)
+    const slot = this.createSlot(
+      img,
+      img.naturalWidth,
+      img.naturalHeight,
+      tier,
+      url,
+    )
     if (!slot) return
     if (isBase) {
       e.base = slot
@@ -223,10 +242,41 @@ export class TextureManager {
   setCustom(item: number, source: HTMLCanvasElement) {
     const e = this.entries[item]
     if (this.gl.isContextLost()) return
-    const slot = this.createSlot(source, source.width, source.height, BASE_TIER)
+    const slot = this.createSlot(
+      source,
+      source.width,
+      source.height,
+      BASE_TIER,
+      '',
+    )
     if (!slot) return
     if (e.base) this.gl.deleteTexture(e.base.tex)
     e.base = slot
+  }
+
+  /**
+   * Copies a painted tile's canvas, redrawn, into the texture it already
+   * has (no new texture, no reallocation): a live tile's next frame. Falls
+   * back to `setCustom` the first time or when the size changed.
+   */
+  updateCustom(item: number, source: HTMLCanvasElement) {
+    const gl = this.gl
+    if (gl.isContextLost()) return
+    const slot = this.entries[item].base
+    if (
+      !slot ||
+      slot.url !== '' ||
+      slot.width !== source.width ||
+      slot.height !== source.height
+    ) {
+      this.setCustom(item, source)
+      return
+    }
+    gl.bindTexture(gl.TEXTURE_2D, slot.tex)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, source)
+    gl.generateMipmap(gl.TEXTURE_2D)
   }
 
   private createSlot(
@@ -234,6 +284,7 @@ export class TextureManager {
     width: number,
     height: number,
     tier: number,
+    url: string,
   ): Slot | null {
     const gl = this.gl
     const tex = gl.createTexture()
@@ -256,6 +307,7 @@ export class TextureManager {
       gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4)
     return {
       tex,
+      url,
       tier,
       width,
       height,

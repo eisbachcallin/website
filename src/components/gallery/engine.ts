@@ -10,16 +10,21 @@ import {
   chooseStride,
   clamp,
   galleryOrder,
+  HORIZON,
+  lensAngle,
+  lensBounds,
   lensForward,
-  lensHorizon,
   lensInverse,
-  lensRadius,
+  lensInverseSoft,
   lensScale,
   mod,
   nearestCell,
   nearestCopy,
   rubberClamp,
   rubberUnclamp,
+  RIM_FADE_END,
+  RIM_FADE_START,
+  sinc,
   VelocityTracker,
   type Lattice,
   type Lens,
@@ -58,8 +63,13 @@ export interface EngineCallbacks {
   onHoverChange?: (item: number) => void
   /** The centre poster came to rest (good moment to prefetch and announce). */
   onSettle?: (item: number) => void
-  /** A poster was clicked/tapped. */
-  onActivate?: (item: number, opts: { newTab: boolean }) => void
+  /**
+   * A poster was clicked/tapped (or Enter pressed on the centre one). `rect`
+   * is where it was on screen (viewport px, the bounding box of its
+   * lens-bent outline), `src` the sharpest image of it the wall has loaded
+   * (so the browser has it cached), if any.
+   */
+  onActivate?: (item: number, info: ActivateInfo) => void
   /** The first frame with the centre poster's texture was drawn. */
   onFirstFrame?: () => void
   /** The visitor touched, dragged or scrolled the wall for the first time. */
@@ -72,6 +82,12 @@ export interface EngineCallbacks {
   onFatal?: () => void
   /** The GPU context came back: re-send anything uploaded from outside (painted tiles). */
   onContextRestored?: () => void
+}
+
+export interface ActivateInfo {
+  newTab: boolean
+  rect: { x: number; y: number; w: number; h: number } | null
+  src: string | null
 }
 
 export interface EngineOptions {
@@ -99,9 +115,22 @@ export interface EngineOptions {
 }
 
 /* Feel. Stiffness k and damping ratio ζ (mass 1). */
-const S0 = 1.27 // centre magnification at rest
+/**
+ * Centre magnification at rest. Posters are sized so the centre one matches
+ * the anchor, so at rest this only sets the scale of view space; how strongly
+ * the wall bulges is down to the ball's radius (SPHERE_CELLS).
+ */
+const S0 = 1.27
 const S0_REDUCED = 1.17
-const LENS_NORM = 1.12 // lens half-extent relative to the stage half-extent
+/**
+ * Radius of the ball the wall is wrapped round, in cells (poster + gap): the
+ * same curvature on every screen. Big enough that the rim stays past the
+ * corners of a laptop or a phone; on huge or ultra-wide screens it shows,
+ * with the dithered backdrop around it.
+ */
+const SPHERE_CELLS = 2.5 // the date row is wrapped round the very same ball
+/** Reduced motion: a flatter ball, so posters swell and shrink less as they pass the centre. */
+const SPHERE_CELLS_REDUCED = 3.2
 const DIN = Math.SQRT2 // poster height / width (A-series)
 const GAP = 0.14 // gap between posters, relative to poster width
 const ROW_GAP = 0.16
@@ -111,17 +140,37 @@ const SNAP_ZETA = 0.6 // ~10% overshoot: a bouncy landing after a fling
 const SOFT_K = 60
 const SOFT_ZETA = 0.95 // easing into place after scrolling: no bounce, no hurry
 const WHEEL_SNAP_MS = 420
-const LENS_FLEX = 0.14 // how much the bubble flattens at full speed
-const JELLY_GAIN = 0.008 // how far the bubble lags behind the motion
+const LENS_FLEX = 0.06 // how much the centre eases off at full speed …
+const SPHERE_FLEX = 0.22 // … while the ball grows (flattens) by this much
+const JELLY_GAIN = 0.008 // how far the ball lags behind the motion
 const JELLY_MAX = 0.035 // … at most, relative to the smaller stage side
 const BREATHE = 0.025 // zoom-out at full speed
 const TAP_SLOP = 7 // px
+/** Posters take the pointer up to this share of the way to the rim (θ / HORIZON). */
+const HIT_LIMIT = (RIM_FADE_START + RIM_FADE_END) / 2
 const STAGGER_MS = 20
 const STAGGER_MAX_MS = 380
 const INTRO_MAX_CELLS = 8
 const INTRO_ZETA = 0.69 // ~5% overshoot: a quarter of the old bounce
 const GLITCH_S = 0.34 // how long a poster glitches while it pops in
+/** A clicked flyer's page that never came (a cancelled navigation): fade the wall back. */
+const DEPART_UNDO_MS = 8000
 const FOIL_TILT = (3.5 * Math.PI) / 180 // hover tilt (the event page uses 9°)
+/**
+ * Floating things the markers keep clear of: the theme and order toggles
+ * (the header's display controls), plus anything that opts in (the buddy).
+ */
+const OBSTACLES = '[data-display-controls], [data-wall-obstacle]'
+const OBSTACLE_GAP = 10 // px of air round them (the pills bob and sway)
+const OBSTACLE_RAMP = 56 // px beside them over which a pill eases back down
+const OBSTACLE_RESCAN_MS = 1000
+
+interface Box {
+  l: number
+  r: number
+  t: number
+  b: number
+}
 
 /** Where the non-flyer tiles sit, relative to the centre cell (c, r). */
 const SPECIAL_CELLS: Partial<Record<GalleryItemKind, [number, number]>> = {
@@ -226,11 +275,13 @@ export class GalleryEngine {
   private rowX: Spring
   private rowRaw = 0 // un-rubber-banded row position during drags
   private glide: { tx: number; ty: number } | null = null
-  private lensS: Spring
+  /** 0 at rest, 1 at full speed: the ball flattens (and bounces back) with it. */
+  private flex: Spring
+  /** Ball radius at rest (view px). */
+  private sphereR = 1000
   private offX: Spring
   private offY: Spring
   private zoom: Spring
-  private modeT: Spring
   private intro: Spring[]
   private texMix: Spring[]
   private dupScale: Spring
@@ -249,6 +300,12 @@ export class GalleryEngine {
   private hoverPrevAmt: Spring
   private pressKey: string | null = null
   private pressAmt: Spring
+  /** The last poster opened (click, tap, Enter), as a tile key. */
+  private activeKey: string | null = null
+  /** Leaving for a clicked poster's page: the rest of the wall fades out. */
+  private departKey: string | null = null
+  private departAmt = new Spring(0, 320, Spring.dampingFor(320, 1), 0.002)
+  private departTimer: ReturnType<typeof setTimeout> | null = null
   private smoothV: [number, number] = [0, 0]
   private prevCam: [number, number] = [0, 0]
   private travelled: [number, number] = [0, 0]
@@ -282,11 +339,21 @@ export class GalleryEngine {
     { hw: number; hh: number; angle: number }
   >()
   private controls: HTMLElement | null = null
+  /** Things floating over the wall that markers keep clear of (see OBSTACLES). */
+  private obstacles: HTMLElement[] = []
+  private obstaclesAt = 0
   /** The flyer the row was centred on when we left the grid. */
   private rowEntryFocus = -1
   private interacted = false
 
   // Bookkeeping
+  /** What the last frame drew (for the on-screen rect of a clicked poster). */
+  private lastTiles: DrawTile[] = []
+  private watches = new Set<{
+    item: number
+    onChange: (shown: boolean) => void
+    shown: boolean
+  }>()
   private drag: Drag | null = null
   private tracker = new VelocityTracker()
   private wheelTimer: ReturnType<typeof setTimeout> | null = null
@@ -338,21 +405,10 @@ export class GalleryEngine {
     this.camX = new Spring(0, SNAP_K, this.snapDamping, 0.05)
     this.camY = new Spring(0, SNAP_K, this.snapDamping, 0.05)
     this.rowX = new Spring(0, SNAP_K, this.snapDamping, 0.05)
-    this.lensS = new Spring(
-      this.restS,
-      120,
-      Spring.dampingFor(120, 0.6),
-      0.0005,
-    )
+    this.flex = new Spring(0, 120, Spring.dampingFor(120, 0.6), 0.003)
     this.offX = new Spring(0, 90, Spring.dampingFor(90, 0.65), 0.05)
     this.offY = new Spring(0, 90, Spring.dampingFor(90, 0.65), 0.05)
     this.zoom = new Spring(1, 160, Spring.dampingFor(160, 0.6), 0.0005)
-    this.modeT = new Spring(
-      opts.mode === 'row' ? 1 : 0,
-      140,
-      Spring.dampingFor(140, 0.8),
-      0.001,
-    )
     this.dupScale = new Spring(1, 260, Spring.dampingFor(260, 0.55), 0.001)
     this.hoverAmt = new Spring(0, 420, Spring.dampingFor(420, 0.5), 0.001)
     this.hoverPrevAmt = new Spring(0, 420, Spring.dampingFor(420, 0.7), 0.001)
@@ -435,6 +491,29 @@ export class GalleryEngine {
   }
 
   /**
+   * The next frame of a live painted tile (the About tile's little select):
+   * the same canvas, redrawn, copied into the texture it already has.
+   */
+  updatePainted(item: number, canvas: HTMLCanvasElement) {
+    this.textures.updateCustom(item, canvas)
+    this.wake()
+  }
+
+  /**
+   * Tells `onChange` whenever an item comes on screen or leaves it (popped
+   * in and bigger than a speck, in any copy), starting with the next frame.
+   * Returns the unsubscribe.
+   */
+  watchItem(item: number, onChange: (shown: boolean) => void): () => void {
+    const watch = { item, onChange, shown: false }
+    this.watches.add(watch)
+    this.wake()
+    return () => {
+      this.watches.delete(watch)
+    }
+  }
+
+  /**
    * DOM elements that float over the wall and point at items. `controls` is
    * the bottom UI they must stay clear of.
    */
@@ -442,6 +521,7 @@ export class GalleryEngine {
     this.markers = markers
     this.controls = controls ?? null
     this.markerMeta = new WeakMap()
+    this.findObstacles()
     this.wake()
   }
 
@@ -455,6 +535,44 @@ export class GalleryEngine {
   /** Redraw once (e.g. after the DOM around the wall changed size). */
   refresh() {
     this.markerMeta = new WeakMap()
+    this.findObstacles()
+    this.wake()
+  }
+
+  /**
+   * The page of the poster just opened is on its way: the rest of the wall
+   * (and the markers) fade back into the paper, leaving that one poster, so
+   * the page swap doesn't wipe a full wall in one frame, and the event page
+   * flies the poster on from where it is. Undone if the page never comes, or
+   * as soon as the wall is touched again.
+   */
+  depart() {
+    if (!this.activeKey) return
+    this.departKey = this.activeKey
+    this.departAmt.target = 1
+    // Hold the poster just as it was drawn when opened, which is where the
+    // flight sets off from: no rebound from the press, no more hover growth,
+    // no settling of the wall.
+    this.pressAmt.set(this.pressAmt.value)
+    this.hoverAmt.set(this.hoverAmt.value)
+    this.stopMotion()
+    if (this.departTimer) clearTimeout(this.departTimer)
+    this.departTimer = setTimeout(() => {
+      this.cancelDepart()
+      this.snapNearest(0, 0, 'soft')
+    }, DEPART_UNDO_MS)
+    this.wake()
+  }
+
+  private cancelDepart() {
+    if (this.departTimer) {
+      clearTimeout(this.departTimer)
+      this.departTimer = null
+    }
+    if (this.departAmt.target === 0) return
+    this.departAmt.target = 0
+    this.pressAmt.target = 0
+    this.hoverAmt.target = this.hoverKey ? 1 : 0
     this.wake()
   }
 
@@ -535,15 +653,17 @@ export class GalleryEngine {
   /** On-screen rectangle of the centre poster at rest (for the focus ring). */
   centerRect() {
     const row = this.mode === 'row'
-    const w = (row ? this.rowW : this.tileW) * this.restS
-    const h = (row ? this.rowH : this.tileH) * this.restS
-    return { x: this.cx - w / 2, y: this.cy - h / 2, w, h }
+    const lens = this.restLens()
+    const [hw] = lensForward((row ? this.rowW : this.tileW) / 2, 0, lens)
+    const [, hh] = lensForward(0, (row ? this.rowH : this.tileH) / 2, lens)
+    return { x: this.cx - hw, y: this.cy - hh, w: hw * 2, h: hh * 2 }
   }
 
   /**
-   * Outlines of the posters visible at rest, in viewport pixels, bent by the
-   * lens (16 points each), nearest the centre first. The logo intro draws its
-   * neon grid on these, right where the posters are about to pop in.
+   * Outlines of the posters visible at rest, in viewport pixels, wrapped round
+   * the ball (16 points each; past the rim they stay on it), nearest the
+   * centre first. The logo intro draws its neon outlines on these, right
+   * where the posters are about to pop in.
    */
   quads(): { pts: [number, number][]; d: number }[] {
     return this.outlines().map(({ pts, d }) => ({ pts, d }))
@@ -554,13 +674,20 @@ export class GalleryEngine {
     const row = this.phase === 'row'
     const tiles = row ? this.rowTiles(1) : this.gridTiles(1, true)
     const stage = this.opts.stage.getBoundingClientRect()
-    const lens: Lens = { ...this.lens(), s: this.restS }
+    const lens = this.restLens()
     const ox = stage.left + this.cx
     const oy = stage.top + this.cy
     const out: { pts: [number, number][]; d: number; cells: number }[] = []
+    // Tiles are (very nearly) A-series; take the real shape.
+    const aspect = row ? this.rowH / this.rowW : this.tileH / this.tileW
     for (const t of tiles) {
       const hw = t.lodW / 2
-      const hh = (t.lodW * DIN) / 2
+      const hh = (t.lodW * aspect) / 2
+      // Skip posters that have all but faded out at the ball's rim (wide
+      // screens): only what can be seen (and hovered) gets an outline.
+      const nx = clamp(0, t.x - hw, t.x + hw)
+      const ny = clamp(0, t.y - hh, t.y + hh)
+      if (lensAngle(nx, ny, lens) > HORIZON * HIT_LIMIT) continue
       const pts: [number, number][] = []
       const corners: [number, number][] = [
         [-1, -1],
@@ -592,126 +719,20 @@ export class GalleryEngine {
   }
 
   /**
-   * The wall's construction lines at rest, in viewport pixels, bent by the
-   * lens: the top and bottom edge of every poster row run across the whole
-   * screen ('h'), and every poster's left and right edge runs over its whole
-   * height ('v'). The wall is a brick pattern, so a vertical line only
-   * coincides with poster edges in every other row. Each line's points run
-   * from just past one screen edge to just past the opposite one. Also the
-   * poster outlines (as quads(), plus when each one starts to pop in after
-   * the intro lets go, in ms), the lens centre and the on-screen cell size
-   * there. The logo intro draws its blueprint from these.
+   * What the logo intro draws its poster outlines on: the outlines as
+   * quads() gives them, plus when each one starts to pop in after the intro
+   * lets go (ms), the lens centre and the on-screen cell size there.
    */
   guides(): {
-    lines: { pts: [number, number][]; axis: 'h' | 'v' }[]
     quads: { pts: [number, number][]; d: number; delay: number }[]
     origin: [number, number]
     cell: [number, number]
   } {
     const stage = this.opts.stage.getBoundingClientRect()
-    const lens: Lens = { ...this.lens(), s: this.restS }
+    const lens = this.restLens()
     const ox = stage.left + this.cx
     const oy = stage.top + this.cy
-    const vw = document.documentElement.clientWidth || window.innerWidth
-    const vh = document.documentElement.clientHeight || window.innerHeight
     const row = this.phase === 'row'
-
-    // The part of the plane the viewport shows (padded by a cell), found by
-    // inverting the lens along the viewport's edges.
-    const horizon = lensHorizon(lens.s) * 0.985
-    let x0 = 0
-    let x1 = 0
-    let y0 = 0
-    let y1 = 0
-    for (let i = 0; i <= 8; i++) {
-      for (let j = 0; j <= 8; j++) {
-        if (i !== 0 && i !== 8 && j !== 0 && j !== 8) continue
-        let px = (vw * i) / 8 - ox
-        let py = (vh * j) / 8 - oy
-        const rq = Math.hypot(px / lens.lx, (py / lens.ly) * (1 - lens.mode))
-        if (rq > horizon) {
-          px *= horizon / rq
-          py *= horizon / rq
-        }
-        const inv = lensInverse(px, py, lens)
-        if (!inv) continue
-        x0 = Math.min(x0, inv[0])
-        x1 = Math.max(x1, inv[0])
-        y0 = Math.min(y0, inv[1])
-        y1 = Math.max(y1, inv[1])
-      }
-    }
-    const cw = row ? this.rowCW : this.lat.cw
-    const ch = row ? this.rowH : this.lat.ch
-    x0 = Math.max(x0 - cw, -vw * 4)
-    x1 = Math.min(x1 + cw, vw * 4)
-    y0 = Math.max(y0 - ch, -vh * 4)
-    y1 = Math.min(y1 + ch, vh * 4)
-
-    const toScreen = (x: number, y: number): [number, number] => {
-      const [sx, sy] = lensForward(x, y, lens)
-      return [ox + sx, oy + sy]
-    }
-    // The stretch of a sampled line that's on screen, plus one point past
-    // each end; nothing when it never crosses the viewport.
-    const clip = (pts: [number, number][]) => {
-      const on = (p: [number, number]) =>
-        p[0] >= 0 && p[0] <= vw && p[1] >= 0 && p[1] <= vh
-      const first = pts.findIndex(on)
-      if (first < 0) return null
-      let last = pts.length - 1
-      while (!on(pts[last])) last--
-      return pts.slice(Math.max(0, first - 1), last + 2)
-    }
-    const SAMPLES = 96
-    const lines: { pts: [number, number][]; axis: 'h' | 'v' }[] = []
-    const addH = (y: number) => {
-      const pts: [number, number][] = []
-      for (let i = 0; i <= SAMPLES; i++)
-        pts.push(toScreen(x0 + ((x1 - x0) * i) / SAMPLES, y))
-      const clipped = clip(pts)
-      if (clipped) lines.push({ pts: clipped, axis: 'h' })
-    }
-    const addV = (x: number) => {
-      const pts: [number, number][] = []
-      for (let i = 0; i <= SAMPLES; i++)
-        pts.push(toScreen(x, y0 + ((y1 - y0) * i) / SAMPLES))
-      const clipped = clip(pts)
-      if (clipped) lines.push({ pts: clipped, axis: 'v' })
-    }
-
-    if (row) {
-      addH(-this.rowH / 2)
-      addH(this.rowH / 2)
-      const rx = this.rowX.value
-      const k0 = Math.max(0, Math.floor((rx + x0) / this.rowCW))
-      const k1 = Math.min(this.rowCount - 1, Math.ceil((rx + x1) / this.rowCW))
-      for (let k = k0; k <= k1; k++) {
-        addV(k * this.rowCW - rx - this.rowW / 2)
-        addV(k * this.rowCW - rx + this.rowW / 2)
-      }
-    } else {
-      const lat = this.lat
-      const camX = this.camX.value
-      const camY = this.camY.value
-      const r0 = Math.floor((camY + y0) / lat.ch)
-      const r1 = Math.ceil((camY + y1) / lat.ch)
-      for (let r = r0; r <= r1; r++) {
-        addH(r * lat.ch - camY - this.tileH / 2)
-        addH(r * lat.ch - camY + this.tileH / 2)
-      }
-      // Two families of verticals: even rows' columns and odd rows' (shifted
-      // by half a cell).
-      for (const p of [0, 1]) {
-        const c0 = Math.floor((camX + x0 - p * lat.shear) / lat.cw)
-        const c1 = Math.ceil((camX + x1 - p * lat.shear) / lat.cw)
-        for (let c = c0; c <= c1; c++) {
-          const x = c * lat.cw + p * lat.shear - camX
-          addV(x - this.tileW / 2)
-          addV(x + this.tileW / 2)
-        }
-      }
-    }
 
     // Same timing as the pop-in wave (see startIntroWhenReady), in ms.
     const quads = this.outlines().map(({ pts, d, cells }) => ({
@@ -720,7 +741,6 @@ export class GalleryEngine {
       delay: (0.08 + Math.min(cells, INTRO_MAX_CELLS) * 0.07) * 1000,
     }))
     return {
-      lines,
       quads,
       origin: [ox, oy],
       cell: row
@@ -743,9 +763,11 @@ export class GalleryEngine {
 
   destroy() {
     this.destroyed = true
+    this.watches.clear()
     cancelAnimationFrame(this.raf)
     this.clearWheelTimer()
     if (this.blinkTimer) clearTimeout(this.blinkTimer)
+    if (this.departTimer) clearTimeout(this.departTimer)
     this.unbindInput()
     this.resizeObserver.disconnect()
     this.dprQuery?.removeEventListener('change', this.onDprChange)
@@ -763,6 +785,10 @@ export class GalleryEngine {
 
   private get restS() {
     return this.reduced ? S0_REDUCED : S0
+  }
+
+  private get sphereCells() {
+    return this.reduced ? SPHERE_CELLS_REDUCED : SPHERE_CELLS
   }
 
   private get snapDamping() {
@@ -812,17 +838,36 @@ export class GalleryEngine {
     this.cx = anchor.left - stage.left + anchor.width / 2
     this.cy = anchor.top - stage.top + anchor.height / 2
 
-    this.tileW = Math.max(60, anchor.width / this.restS)
-    this.tileH = this.tileW * DIN
+    // The ball shrinks things a touch away from its centre: size the posters
+    // so the centre one's sides land exactly on the anchor's. (Its half-width
+    // sits at the angle 1 / (2·(1 + GAP)·cells) round the ball.)
+    const s = this.restS
+    const side = sinc(1 / (2 * (1 + GAP) * this.sphereCells))
+    this.tileW = Math.max(60, anchor.width / (s * side))
     const cw = this.tileW * (1 + GAP)
+    this.sphereR = this.sphereCells * cw
+    // Its top and bottom edge sit further round (the poster is taller than
+    // wide), where the ball shrinks more: solve s·R·sin(h / 2R) = anchor
+    // height / 2 so they land on the anchor's too. That makes the tile a
+    // hair (~0.5%) taller than A-series; the cover crop takes it off the sides.
+    const half = (anchor.height > 1 ? anchor.height : anchor.width * DIN) / 2
+    const sinH = half / (s * this.sphereR)
+    this.tileH =
+      sinH < 0.99 ? 2 * this.sphereR * Math.asin(sinH) : this.tileW * DIN
     const ch = this.tileH + this.tileW * GAP
     this.lat = { n: this.n, stride: this.stride, cw, ch, shear: cw / 2 }
 
-    // Row: the centre poster takes most of the free height (or width on phones).
+    // Row: the centre poster takes most of the free height (or width on
+    // phones). It is wrapped round the same ball as the grid (it should look
+    // like the same ball on screen), so the row's bigger posters curve more.
+    // Its width in view px is what it always was; its top and bottom edge
+    // are solved onto the ball (as the grid's) so it is centreH tall on screen.
     const freeH = 2 * Math.min(this.cy, this.H - this.cy)
     const centreH = Math.min(freeH * 0.8, this.W * 0.7 * DIN)
-    this.rowH = centreH / this.restS
-    this.rowW = this.rowH / DIN
+    this.rowW = centreH / s / DIN
+    const sinRow = centreH / 2 / (s * this.sphereR)
+    this.rowH =
+      sinRow < 0.99 ? 2 * this.sphereR * Math.asin(sinRow) : centreH / s
     this.rowCW = this.rowW * (1 + ROW_GAP)
 
     // Keep the same poster centred across resizes and rotations, including
@@ -860,13 +905,23 @@ export class GalleryEngine {
     this.renderer.resize(this.W, this.H, this.dpr)
   }
 
+  /**
+   * The ball right now: while the wall is flung it flattens a little (grows,
+   * and the centre eases off), then bounces back. Only its centre depends on
+   * the screen; its size is counted in posters. The grid and the date row
+   * share it, so a grid↔row flight never bends the lens.
+   */
   private lens(): Lens {
+    const f = this.flex.value
     return {
-      s: Math.max(1, this.lensS.value),
-      lx: Math.max(this.cx, this.W - this.cx) * LENS_NORM,
-      ly: Math.max(this.cy, this.H - this.cy) * LENS_NORM,
-      mode: clamp(this.modeT.value, 0, 1),
+      s: Math.max(1, this.restS - LENS_FLEX * f),
+      R: this.sphereR * Math.max(0.5, 1 + SPHERE_FLEX * f),
     }
+  }
+
+  /** The ball at rest (no jelly). */
+  private restLens(): Lens {
+    return { s: this.restS, R: this.sphereR }
   }
 
   private restore(snap: GallerySnapshot | null) {
@@ -891,18 +946,38 @@ export class GalleryEngine {
     // The poster we land on is there from the first frame; the rest pop in.
     this.intro[centre].set(1)
     this.rowRaw = this.rowX.value
-    this.modeT.set(this.phase === 'row' ? 1 : 0)
     this.prevCam = this.camPos()
   }
 
   /* ───────────────────────────── Hit testing ──────────────────────────── */
 
-  /** Screen point (relative to the stage) → view point (before lens), or null past the horizon. */
+  /**
+   * Screen point (relative to the stage) → view point (before the lens), or
+   * null where no poster shows: past the rim, or where they have faded out
+   * just before it.
+   */
   private screenToView(sx: number, sy: number): [number, number] | null {
     const ox = this.offX.value
     const oy = this.offY.value
-    const inv = lensInverse(sx - this.cx - ox, sy - this.cy - oy, this.lens())
+    const lens = this.lens()
+    const inv = lensInverse(sx - this.cx - ox, sy - this.cy - oy, lens)
     if (!inv) return null
+    if (lensAngle(inv[0], inv[1], lens) > HORIZON * HIT_LIMIT) return null
+    return [inv[0] + ox, inv[1] + oy]
+  }
+
+  /**
+   * screenToView for dragging: anywhere on screen, also off the ball. Near
+   * and past the rim it carries on at a steady rate (see lensInverseSoft).
+   */
+  private dragToView(sx: number, sy: number): [number, number] {
+    const ox = this.offX.value
+    const oy = this.offY.value
+    const inv = lensInverseSoft(
+      sx - this.cx - ox,
+      sy - this.cy - oy,
+      this.lens(),
+    )
     return [inv[0] + ox, inv[1] + oy]
   }
 
@@ -1003,6 +1078,7 @@ export class GalleryEngine {
     if ((e.target as Element | null)?.closest?.('a,button,[data-gallery-ui]'))
       return
     if (e.button !== 0 && e.button !== 1) return
+    this.cancelDepart()
     if (e.pointerType === 'mouse' && e.button === 1) e.preventDefault() // no autoscroll
     this.clearWheelTimer()
     this.firstInteraction()
@@ -1011,7 +1087,7 @@ export class GalleryEngine {
     const wasMoving = !!this.glide || speed > 120
     this.stopMotion()
     const hit = this.hitTest(x, y)
-    const v = this.screenToView(x, y) ?? [0, 0]
+    const v = this.dragToView(x, y)
     const z = this.zoom.value
     if (this.phase === 'row')
       this.rowRaw = rubberUnclamp(this.rowX.value, 0, this.rowMax, this.W)
@@ -1069,8 +1145,7 @@ export class GalleryEngine {
   /** Keep the grabbed point under the pointer (also re-applied every frame while the lens wobbles). */
   private applyDrag(x: number, y: number) {
     const d = this.drag!
-    const v = this.screenToView(x, y)
-    if (!v) return
+    const v = this.dragToView(x, y)
     const z = this.zoom.value
     if (this.phase === 'row') {
       this.rowRaw = d.grabX - v[0] / z
@@ -1092,8 +1167,9 @@ export class GalleryEngine {
     if (tap && d.hit) {
       const newTab = d.button === 1 || d.mods
       if (d.hit.item === this.teaser && !newTab) this.spinEyes()
-      this.cb.onActivate?.(d.hit.item, { newTab })
-      this.snapNearest(0, 0, 'soft')
+      this.activate(d.hit.item, d.hit.key, newTab)
+      // (Unless leaving for its page: then the wall holds still.)
+      if (this.departAmt.target === 0) this.snapNearest(0, 0, 'soft')
     } else {
       const [vx, vy] = this.tracker.velocity(e.timeStamp)
       this.release(vx, vy)
@@ -1115,7 +1191,7 @@ export class GalleryEngine {
   private onPointerLeave = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse') return
     this.mouse = null
-    if (!this.drag) this.setHover(null)
+    if (!this.drag && this.departAmt.target === 0) this.setHover(null)
     this.wake()
   }
 
@@ -1123,6 +1199,7 @@ export class GalleryEngine {
     if (e.ctrlKey) return // pinch / ctrl+wheel: leave browser zoom alone
     e.preventDefault()
     if (this.transition || this.drag) return
+    this.cancelDepart()
     this.firstInteraction()
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.H : 1
     let dx = e.deltaX * unit
@@ -1131,7 +1208,7 @@ export class GalleryEngine {
       dx = dy
       dy = 0
     }
-    const k = Math.max(1, this.lensS.value) * this.zoom.value
+    const k = this.lens().s * this.zoom.value
     this.glide = null
     if (this.phase === 'row') {
       this.rowRaw =
@@ -1169,6 +1246,7 @@ export class GalleryEngine {
     }
     if (keys[e.key]) {
       e.preventDefault()
+      this.cancelDepart()
       this.firstInteraction()
       const [dx, dy] = keys[e.key]
       this.step(dx, dy)
@@ -1177,7 +1255,7 @@ export class GalleryEngine {
       e.preventDefault()
       const newTab = e.metaKey || e.ctrlKey
       if (this.centerItem === this.teaser && !newTab) this.spinEyes()
-      this.cb.onActivate?.(this.centerItem, { newTab })
+      this.activate(this.centerItem, this.centerKey(), newTab)
     } else if (this.phase === 'row' && (e.key === 'Home' || e.key === 'End')) {
       e.preventDefault()
       this.clearWheelTimer()
@@ -1188,7 +1266,59 @@ export class GalleryEngine {
     }
   }
 
+  private activate(item: number, key: string, newTab: boolean) {
+    this.cancelDepart()
+    this.activeKey = key
+    this.cb.onActivate?.(item, {
+      newTab,
+      rect: this.tileRect(key),
+      src: this.textures.src(item),
+    })
+  }
+
+  /** Key of the poster in the middle (grid cell or row slot). */
+  private centerKey(): string {
+    if (this.phase === 'row') {
+      const k = Math.round(this.rowX.value / this.rowCW)
+      return `r${clamp(k, 0, this.rowCount - 1)}`
+    }
+    const [c, r] = nearestCell(this.camX.value, this.camY.value, this.lat)
+    return `${c},${r}`
+  }
+
+  /**
+   * Where a poster drawn in the last frame is on screen, in viewport px: the
+   * bounding box of its outline bent round the ball (hover lift included).
+   */
+  private tileRect(key: string): ActivateInfo['rect'] {
+    const t = this.lastTiles.find((t) => t.key === key)
+    if (!t) return null
+    const stage = this.opts.stage.getBoundingClientRect()
+    let x0 = Infinity
+    let x1 = -Infinity
+    let y0 = Infinity
+    let y1 = -Infinity
+    const N = 16
+    for (let i = 0; i < N * 4; i++) {
+      const side = i / N
+      const f = (i % N) / N
+      const u = side < 1 ? f : side < 2 ? 1 : side < 3 ? 1 - f : 0
+      const v = side < 1 ? 0 : side < 2 ? f : side < 3 ? 1 : 1 - f
+      const [sx, sy] = this.viewToScreen(
+        t.x + (u - 0.5) * t.w,
+        t.y + (v - 0.5) * t.h,
+      )
+      x0 = Math.min(x0, sx)
+      x1 = Math.max(x1, sx)
+      y0 = Math.min(y0, sy)
+      y1 = Math.max(y1, sy)
+    }
+    return { x: stage.left + x0, y: stage.top + y0, w: x1 - x0, h: y1 - y0 }
+  }
+
   private updateHover(x: number, y: number) {
+    // Leaving: the opened poster keeps its hover (and the caption its title).
+    if (this.departAmt.target > 0) return
     const hit = this.hitTest(x, y)
     this.opts.stage.style.cursor = this.drag
       ? 'grabbing'
@@ -1566,7 +1696,6 @@ export class GalleryEngine {
     items.forEach((f) => (f.t.target = 1))
     this.transition = { target, focus, items, dups, elapsed: 0, gridCam, rowX }
     this.phase = target === 'row' ? 'toRow' : 'toGrid'
-    this.modeT.target = target === 'row' ? 1 : 0
     this.primary = null
     this.wake()
   }
@@ -1632,8 +1761,6 @@ export class GalleryEngine {
       this.dupScale.set(0)
       this.dupScale.target = 1
     }
-    this.modeT.target = tr.target === 'row' ? 1 : 0
-    if (recompute) this.modeT.set(this.modeT.target)
     this.prevCam = this.camPos()
     this.cb.onModeSettled?.(tr.target)
     if (this.pendingFocus !== null) {
@@ -1663,7 +1790,7 @@ export class GalleryEngine {
     this.rowX.step(dt)
     this.stepTransition(dt)
 
-    // How fast is the wall moving? Drives the jelly: the bubble flattens a
+    // How fast is the wall moving? Drives the jelly: the ball flattens a
     // little and lags behind while flinging, then settles when it lands.
     // (Not during grid↔row flights: the camera switches coordinate systems there.)
     const cam = this.camPos()
@@ -1687,7 +1814,7 @@ export class GalleryEngine {
     this.prevCam = cam
     const speed = Math.hypot(this.smoothV[0], this.smoothV[1])
     const energy = this.reduced ? 0 : Math.min(1, speed / 2600)
-    this.lensS.target = this.restS - LENS_FLEX * energy
+    this.flex.target = energy
     if (!this.drag) this.zoom.target = 1 - BREATHE * energy
     const maxOff = this.reduced ? 0 : Math.min(this.W, this.H) * JELLY_MAX
     this.offX.target = clamp(this.smoothV[0] * JELLY_GAIN, -maxOff, maxOff)
@@ -1724,6 +1851,12 @@ export class GalleryEngine {
     // Build and draw this frame.
     this.textures.beginFrame()
     const tiles = this.buildTiles()
+    const fade = this.departAmt.value
+    if (fade > 0.001) {
+      for (const t of tiles)
+        if (t.key !== this.departKey) t.alpha *= Math.max(0, 1 - fade)
+    }
+    this.lastTiles = tiles
     const changed = this.textures.update()
     for (let i = 0; i < this.n; i++) {
       if (this.textures.get(i) && this.texMix[i].target === 0) {
@@ -1734,6 +1867,7 @@ export class GalleryEngine {
     this.startIntroWhenReady()
     this.renderer.draw(this.frameParams(), tiles, (i) => this.textures.get(i))
     this.updateMarkers()
+    this.reportWatches(tiles)
 
     if (!this.firstFrameDone && this.textures.get(this.centerOrFeatured())) {
       this.firstFrameDone = true
@@ -1770,18 +1904,30 @@ export class GalleryEngine {
 
   private get feelSprings() {
     return [
-      this.lensS,
+      this.flex,
       this.offX,
       this.offY,
       this.zoom,
-      this.modeT,
       this.dupScale,
       this.hoverAmt,
       this.hoverPrevAmt,
       this.pressAmt,
       this.foilU,
       this.foilV,
+      this.departAmt,
     ]
+  }
+
+  private reportWatches(tiles: DrawTile[]) {
+    for (const w of this.watches) {
+      // Culled tiles aren't in the list; one still waiting to pop in has no size.
+      const shown = tiles.some(
+        (t) => t.item === w.item && t.w > 4 && t.h > 4 && t.alpha > 0.01,
+      )
+      if (shown === w.shown) continue
+      w.shown = shown
+      w.onChange(shown)
+    }
   }
 
   private centerOrFeatured() {
@@ -1823,10 +1969,8 @@ export class GalleryEngine {
       cy: this.cy,
       offX: this.offX.value,
       offY: this.offY.value,
-      lx: lens.lx,
-      ly: lens.ly,
       s: lens.s,
-      mode: lens.mode,
+      R: lens.R,
       fog: this.reduced ? 0.35 : 0.55,
       time: performance.now() / 1000,
       foilTilt: this.reduced ? 0 : FOIL_TILT,
@@ -1868,25 +2012,54 @@ export class GalleryEngine {
 
   /* ─────────────────────────────── Markers ────────────────────────────── */
 
+  private findObstacles() {
+    this.obstacles = [...document.querySelectorAll<HTMLElement>(OBSTACLES)]
+    this.obstaclesAt = performance.now()
+  }
+
   /**
    * Float each marker over its item: on top of the poster when it's on screen,
    * otherwise at the screen edge, pointing the way.
    */
   private updateMarkers() {
     if (!this.markers.length) return
-    const show = this.phase === 'grid' && !this.transition && this.introStarted
+    const show =
+      this.phase === 'grid' &&
+      !this.transition &&
+      this.introStarted &&
+      this.departAmt.target === 0
     if (!show) {
       for (const { el } of this.markers) el.dataset.state = 'hidden'
       return
     }
     // Layout reads first (pill sizes are cached), then all writes.
-    const stageTop = this.opts.stage.getBoundingClientRect().top
+    const stageRect = this.opts.stage.getBoundingClientRect()
+    const stageTop = stageRect.top
     const controlsTop = this.controls
       ? this.controls.getBoundingClientRect().top - stageTop
       : this.H - 130
     const top = 76 // below the floating header
     const bottom = Math.min(this.H, controlsTop) - 10
+    // Look again now and then: some come and go (the buddy, picked on /about,
+    // can be dismissed, and shows up after the wall).
+    if (
+      performance.now() - this.obstaclesAt > OBSTACLE_RESCAN_MS ||
+      this.obstacles.some((el) => !el.isConnected)
+    )
+      this.findObstacles()
+    const obstacles: Box[] = []
+    for (const el of this.obstacles) {
+      const r = el.getBoundingClientRect()
+      if (!r.width || !r.height) continue
+      obstacles.push({
+        l: r.left - stageRect.left - OBSTACLE_GAP,
+        r: r.right - stageRect.left + OBSTACLE_GAP,
+        t: r.top - stageTop - OBSTACLE_GAP,
+        b: r.bottom - stageTop + OBSTACLE_GAP,
+      })
+    }
     const z = this.zoom.value
+    const lens = this.lens()
     const placed: {
       el: HTMLElement
       x: number
@@ -1920,9 +2093,15 @@ export class GalleryEngine {
       const [mx, my] = this.viewToScreen(vx, vy)
       const [, ty] = this.viewToScreen(vx, vy - (this.tileH * z) / 2)
       const [, by] = this.viewToScreen(vx, vy + (this.tileH * z) / 2)
+      // Round the back of the ball (or faded out at its rim, which shows on
+      // wide screens): point the way from the screen edge, not from the rim.
+      const hidden =
+        lensAngle(vx - this.offX.value, vy - this.offY.value, lens) >
+        HORIZON * HIT_LIMIT
       const left = 10 + hw
       const right = this.W - 10 - hw
-      const inside = mx > left && mx < right && my > top + 2 * hh && my < bottom
+      const inside =
+        !hidden && mx > left && mx < right && my > top + 2 * hh && my < bottom
       let x: number
       let y: number
       let target: number
@@ -1944,7 +2123,7 @@ export class GalleryEngine {
         if (dy > 0) t = Math.min(t, (bb - this.cy) / dy)
         if (dy < 0) t = Math.min(t, (bt - this.cy) / dy)
         if (!isFinite(t)) t = 0
-        t = clamp(t, 0, 1)
+        t = clamp(t, 0, hidden ? Infinity : 1)
         x = clamp(this.cx + dx * t, left, right)
         y = clamp(this.cy + dy * t, bt, bb)
         target = Math.atan2(dy, dx)
@@ -1956,6 +2135,32 @@ export class GalleryEngine {
         Math.PI
       placed.push({ el, x, y, hw, hh, on })
     }
+
+    // Keep clear of the buttons floating over the wall (the theme and order
+    // toggles in the bottom-left corner): a pill that would sit under one
+    // climbs over it. Beside it the pill eases back down a short ramp, so a
+    // marker sliding along the screen edge never jumps.
+    const dodge = (p: (typeof placed)[number]) => {
+      for (const o of obstacles) {
+        const below = o.t + o.b > this.H // in the lower half: go above it
+        // Horizontal distance between the pill and the obstacle (0: overlapping).
+        const d = Math.max(o.l - (p.x + p.hw), p.x - p.hw - o.r, 0)
+        if (d >= OBSTACLE_RAMP) continue
+        const k = d / OBSTACLE_RAMP
+        // Where the pill's edge may reach, from the obstacle's edge out to the
+        // screen's along the ramp. 'on' pills hang 6px above their point.
+        const lift = p.on ? -6 : p.hh
+        const drop = p.on ? 2 * p.hh + 6 : p.hh
+        if (below) {
+          const limit = o.t + (this.H - o.t) * k
+          p.y = Math.max(Math.min(p.y, limit - lift), top + drop)
+        } else {
+          const limit = o.b * (1 - k)
+          p.y = Math.min(Math.max(p.y, limit + drop), bottom - lift)
+        }
+      }
+    }
+    if (obstacles.length) placed.forEach(dodge)
 
     // Keep markers from stacking on top of each other: nudge later ones aside.
     for (let i = 1; i < placed.length; i++) {
@@ -1973,6 +2178,8 @@ export class GalleryEngine {
         }
       }
     }
+    // A nudge may have pushed one back under the buttons.
+    if (obstacles.length) placed.forEach(dodge)
 
     for (const p of placed) {
       p.el.dataset.state = p.on ? 'on' : 'edge'
@@ -2001,8 +2208,13 @@ export class GalleryEngine {
     this.teaserScreen = null
     let teaserD = Infinity
     for (const t of tiles) {
-      const r = lensRadius(t.x - ox, t.y - oy, lens)
-      this.textures.want(t.item, t.lodW * lensScale(r, lens.s) * this.dpr, r)
+      const px = t.x - ox
+      const py = t.y - oy
+      this.textures.want(
+        t.item,
+        t.lodW * lensScale(px, py, lens) * this.dpr,
+        lensAngle(px, py, lens),
+      )
       if (t.item === this.teaser && t.w > 2) {
         const d = t.x * t.x + t.y * t.y
         if (d < teaserD) {
@@ -2012,13 +2224,18 @@ export class GalleryEngine {
         t.eyes = this.eyesFor(t.item)
       }
     }
-    // Far tiles first, so nearer (bigger) ones draw on top.
+    // Far tiles first, so nearer (bigger) ones draw on top; a lifted
+    // (hovered) poster and its shadow over everything.
     tiles.sort((a, b) => b.x * b.x + b.y * b.y - (a.x * a.x + a.y * a.y))
-    return tiles
+    if (!tiles.some((t) => t.shadow)) return tiles
+    return tiles.filter((t) => !t.shadow).concat(tiles.filter((t) => t.shadow))
   }
 
-  /** The pop-in glitch and the hover foil for one poster. */
-  private tileFx(item: number, key: string): Pick<DrawTile, 'glitch' | 'fx'> {
+  /** The pop-in glitch, the hover foil and the hover shadow for one poster. */
+  private tileFx(
+    item: number,
+    key: string,
+  ): Pick<DrawTile, 'glitch' | 'fx' | 'shadow' | 'key'> {
     let glitch = 0
     const at = this.introAt[item]
     if (!this.reduced && at >= 0) {
@@ -2032,16 +2249,22 @@ export class GalleryEngine {
       }
     }
     let fx: DrawTile['fx']
+    let shadow: number | undefined
     if (key === this.hoverKey && this.hoverAmt.value > 0.001) {
       fx = [
         Math.min(1, this.hoverAmt.value),
         this.foilU.value,
         this.foilV.value,
       ]
+      shadow = this.hoverAmt.value
     } else if (key === this.hoverPrevKey && this.hoverPrevAmt.value > 0.001) {
       fx = [Math.min(1, this.hoverPrevAmt.value), ...this.prevFoil]
+      shadow = this.hoverPrevAmt.value
     }
-    return { glitch, fx }
+    // Pressed down onto the paper: the shadow tightens.
+    if (shadow !== undefined && key === this.pressKey)
+      shadow *= 1 - 0.5 * clamp(this.pressAmt.value, 0, 1)
+    return { glitch, fx, shadow, key }
   }
 
   private tileScale(item: number, key: string) {
@@ -2053,40 +2276,24 @@ export class GalleryEngine {
   }
 
   private visibleBounds(): { x0: number; x1: number; y0: number; y1: number } {
-    // Invert the lens along the stage edges to find which part of the plane shows.
-    const lens = this.lens()
+    // Map the stage's outline back through the lens to find which part of the
+    // plane shows; where the ball's rim is on screen (wide screens), the rim
+    // bounds it.
     const ox = this.offX.value
     const oy = this.offY.value
-    const horizon = lensHorizon(lens.s) * 0.985
-    let x0 = 0
-    let x1 = 0
-    let y0 = 0
-    let y1 = 0
-    for (let i = 0; i <= 4; i++) {
-      for (let j = 0; j <= 4; j++) {
-        if (i !== 0 && i !== 4 && j !== 0 && j !== 4) continue // edges only
-        let px = (this.W * i) / 4 - this.cx - ox
-        let py = (this.H * j) / 4 - this.cy - oy
-        // Clamp points past the horizon just inside it.
-        const rq = Math.hypot(px / lens.lx, (py / lens.ly) * (1 - lens.mode))
-        if (rq > horizon) {
-          px *= horizon / rq
-          py *= horizon / rq
-        }
-        const inv = lensInverse(px, py, lens)
-        if (!inv) continue
-        x0 = Math.min(x0, inv[0] + ox)
-        x1 = Math.max(x1, inv[0] + ox)
-        y0 = Math.min(y0, inv[1] + oy)
-        y1 = Math.max(y1, inv[1] + oy)
-      }
-    }
+    const b = lensBounds(
+      this.lens(),
+      -this.cx - ox,
+      -this.cy - oy,
+      this.W - this.cx - ox,
+      this.H - this.cy - oy,
+    )
     // Never let the corners explode the tile count.
     return {
-      x0: Math.max(x0, -this.W * 3),
-      x1: Math.min(x1, this.W * 3),
-      y0: Math.max(y0, -this.H * 3),
-      y1: Math.min(y1, this.H * 3),
+      x0: Math.max(b.x0 + ox, -this.W * 3),
+      x1: Math.min(b.x1 + ox, this.W * 3),
+      y0: Math.max(b.y0 + oy, -this.H * 3),
+      y1: Math.min(b.y1 + oy, this.H * 3),
     }
   }
 
@@ -2094,15 +2301,22 @@ export class GalleryEngine {
   private onScreen(x: number, y: number, w: number, h: number, lens: Lens) {
     const ox = this.offX.value
     const oy = this.offY.value
+    // All of it round the back of the ball, or faded out at its rim? (The
+    // nearest point of the rectangle to the lens centre is the least far round.)
+    const nx = clamp(ox, x - w / 2, x + w / 2) - ox
+    const ny = clamp(oy, y - h / 2, y + h / 2) - oy
+    if (lensAngle(nx, ny, lens) >= HORIZON * RIM_FADE_END) return false
+    // Its outline on screen (edges bow, so sample along them).
     let minX = Infinity
     let maxX = -Infinity
     let minY = Infinity
     let maxY = -Infinity
-    for (let i = -1; i <= 1; i++) {
-      for (let j = -1; j <= 1; j++) {
+    for (let i = 0; i <= 4; i++) {
+      for (let j = 0; j <= 4; j++) {
+        if (i !== 0 && i !== 4 && j !== 0 && j !== 4) continue
         const [sx, sy] = lensForward(
-          x + (i * w) / 2 - ox,
-          y + (j * h) / 2 - oy,
+          x + ((i - 2) * w) / 4 - ox,
+          y + ((j - 2) * h) / 4 - oy,
           lens,
         )
         if (sx < minX) minX = sx
