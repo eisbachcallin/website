@@ -33,24 +33,29 @@ export const NEON = '#39ff14'
 export const SPIN_MS = 1500
 /**
  * On the homepage, if the gallery isn't ready when the spin ends, the logo
- * rests on its last pose for up to this long so the outlines can land on the
+ * rests on its last pose for up to this long so the neon can land on the
  * real posters; everything after shifts back by the wait.
  */
 export const GALLERY_WAIT_MS = 500
 /**
- * Act 2, the grid: the logo dissolves while neon poster outlines zoom out of
- * it to where the gallery's posters rest, the nearest setting off first.
+ * Act 2, the blueprint: the logo glitches out while the grid's lines draw in
+ * from the screen's edges, crossing each other, each in LINE_DRAW_MS, the
+ * last starting LINE_SPREAD_MS after the first...
  */
-export const LOGO_FADE_MS = 320
-export const FLY_MS = 460
-export const FLY_STAGGER_MS = 160
-/** Act 3, the hand-over, starts this long after the spin: 'leave' lets the gallery pop in. */
-export const GRID_MS = 700
-/** The purple fades out... */
-export const BG_FADE_MS = 450
-/** ...and the outlines a beat later, nearest first, framing the posters as they pop in. */
-export const LINE_HOLD_MS = 220
-export const LINE_STAGGER_MS = 180
-export const LINE_FADE_MS = 350
-/** A skipped intro fades out all at once, this quickly. */
-export const SKIP_MS = 320
+export const LOGO_OUT_MS = 240
+export const LINE_DRAW_MS = 320
+export const LINE_SPREAD_MS = 200
+/** ...then the parts that aren't poster edges fade, leaving the outlines. */
+export const EDGE_FADE_MS = 200
+/**
+ * Act 3 starts this long after the spin: 'leave' lets the gallery pop in
+ * while the purple is wiped away from the centre, just ahead of the posters
+ * (its pace follows their pop-in, so it has no fixed length).
+ */
+export const BLUEPRINT_MS = 780
+/** The outlines stay a beat after the wipe, then glitch out. */
+export const OUTLINE_HOLD_MS = 80
+export const OUTLINE_OUT_MS = 180
+/** Skipping: the wipe runs this much faster and the neon glitches out at once. */
+export const SKIP_RATE = 2.5
+export const SKIP_OUT_MS = 150
