@@ -119,6 +119,9 @@ const TAP_SLOP = 7 // px
 const STAGGER_MS = 20
 const STAGGER_MAX_MS = 380
 const INTRO_MAX_CELLS = 8
+const INTRO_ZETA = 0.69 // ~5% overshoot: a quarter of the old bounce
+const GLITCH_S = 0.34 // how long a poster glitches while it pops in
+const FOIL_TILT = (3.5 * Math.PI) / 180 // hover tilt (the event page uses 9°)
 
 /** Where the non-flyer tiles sit, relative to the centre cell (c, r). */
 const SPECIAL_CELLS: Partial<Record<GalleryItemKind, [number, number]>> = {
@@ -159,6 +162,9 @@ interface Transition {
 interface Hit {
   item: number
   key: string
+  /** Pointer position on the poster, 0..1 from its top-left corner. */
+  u: number
+  v: number
 }
 
 interface Drag {
@@ -232,6 +238,12 @@ export class GalleryEngine {
   private transition: Transition | null = null
   private pendingFocus: number | null = null
   private hoverKey: string | null = null
+  // Holographic foil on the hovered poster: where the pointer is on it.
+  private foilU = new Spring(0.5, 260, Spring.dampingFor(260, 0.9), 0.0005)
+  private foilV = new Spring(0.5, 260, Spring.dampingFor(260, 0.9), 0.0005)
+  private prevFoil: [number, number] = [0.5, 0.5]
+  /** introClock time each poster started popping in (−1: not yet), for the glitch. */
+  private introAt: number[] = []
   private hoverAmt: Spring
   private hoverPrevKey: string | null = null
   private hoverPrevAmt: Spring
@@ -350,10 +362,11 @@ export class GalleryEngine {
         new Spring(
           this.reduced ? 1 : 0,
           introK,
-          Spring.dampingFor(introK, 0.45),
+          Spring.dampingFor(introK, INTRO_ZETA),
           0.001,
         ),
     )
+    this.introAt = opts.items.map(() => -1)
     this.texMix = opts.items.map(
       () => new Spring(0, 200, Spring.dampingFor(200, 1), 0.002),
     )
@@ -514,6 +527,46 @@ export class GalleryEngine {
     const w = (row ? this.rowW : this.tileW) * this.restS
     const h = (row ? this.rowH : this.tileH) * this.restS
     return { x: this.cx - w / 2, y: this.cy - h / 2, w, h }
+  }
+
+  /**
+   * Outlines of the posters visible at rest, in viewport pixels, bent by the
+   * lens (16 points each), nearest the centre first. The logo intro draws its
+   * neon grid on these, right where the posters are about to pop in.
+   */
+  quads(): { pts: [number, number][]; d: number }[] {
+    const tiles =
+      this.phase === 'row' ? this.rowTiles(1) : this.gridTiles(1, true)
+    const stage = this.opts.stage.getBoundingClientRect()
+    const lens: Lens = { ...this.lens(), s: this.restS }
+    const ox = stage.left + this.cx
+    const oy = stage.top + this.cy
+    const out: { pts: [number, number][]; d: number }[] = []
+    for (const t of tiles) {
+      const hw = t.lodW / 2
+      const hh = (t.lodW * DIN) / 2
+      const pts: [number, number][] = []
+      const corners: [number, number][] = [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ]
+      corners.forEach(([ax, ay], i) => {
+        const [bx, by] = corners[(i + 1) % 4]
+        for (let k = 0; k < 4; k++) {
+          const f = k / 4
+          const [sx, sy] = lensForward(
+            t.x + (ax + (bx - ax) * f) * hw,
+            t.y + (ay + (by - ay) * f) * hh,
+            lens,
+          )
+          pts.push([ox + sx, oy + sy])
+        }
+      })
+      out.push({ pts, d: Math.hypot(t.x, t.y) })
+    }
+    return out.sort((a, b) => a.d - b.d)
   }
 
   snapshot(): GallerySnapshot {
@@ -708,7 +761,12 @@ export class GalleryEngine {
       if (k < 0 || k >= this.rowCount) return null
       if (Math.abs(wx - k * this.rowCW) > this.rowW / 2) return null
       if (Math.abs(v[1] / z) > this.rowH / 2) return null
-      return { item: this.rowItems[k], key: `r${k}` }
+      return {
+        item: this.rowItems[k],
+        key: `r${k}`,
+        u: (wx - k * this.rowCW) / this.rowW + 0.5,
+        v: v[1] / z / this.rowH + 0.5,
+      }
     }
     const wx = this.camX.value + v[0] / z
     const wy = this.camY.value + v[1] / z
@@ -719,7 +777,12 @@ export class GalleryEngine {
     const [x, y] = cellCenter(c, r, this.lat)
     if (Math.abs(wx - x) > this.tileW / 2 || Math.abs(wy - y) > this.tileH / 2)
       return null
-    return { item: this.order[cellItem(c, r, this.lat)], key: `${c},${r}` }
+    return {
+      item: this.order[cellItem(c, r, this.lat)],
+      key: `${c},${r}`,
+      u: (wx - x) / this.tileW + 0.5,
+      v: (wy - y) / this.tileH + 0.5,
+    }
   }
 
   /* ──────────────────────────────── Input ─────────────────────────────── */
@@ -968,13 +1031,19 @@ export class GalleryEngine {
       : hit
         ? 'pointer'
         : 'grab'
-    this.setHover(hit?.key ?? null, hit?.item ?? -1)
+    if (hit) {
+      this.foilU.target = hit.u
+      this.foilV.target = hit.v
+      if (hit.key === this.hoverKey) this.wake()
+    }
+    this.setHover(hit?.key ?? null, hit?.item ?? -1, hit)
   }
 
-  private setHover(key: string | null, item = -1) {
+  private setHover(key: string | null, item = -1, hit: Hit | null = null) {
     if (key === this.hoverKey) return
     this.cb.onHoverChange?.(key ? item : -1)
     if (this.hoverKey) {
+      this.prevFoil = [this.foilU.value, this.foilV.value]
       this.hoverPrevKey = this.hoverKey
       this.hoverPrevAmt.set(this.hoverAmt.value)
       this.hoverPrevAmt.velocity = this.hoverAmt.velocity
@@ -983,6 +1052,11 @@ export class GalleryEngine {
     this.hoverKey = key
     this.hoverAmt.set(0)
     this.hoverAmt.target = key ? 1 : 0
+    if (hit) {
+      // A new poster: start the foil where the pointer came in.
+      this.foilU.set(hit.u)
+      this.foilV.set(hit.v)
+    }
     this.wake()
   }
 
@@ -1457,6 +1531,7 @@ export class GalleryEngine {
       for (const [item, delay] of this.introDelays) {
         if (this.introClock >= delay) {
           this.intro[item].target = 1
+          this.introAt[item] = this.introClock
           this.introDelays.delete(item)
         }
       }
@@ -1510,6 +1585,7 @@ export class GalleryEngine {
       changed ||
       this.textures.hasUploads ||
       (!this.introStarted && !this.introHeld) ||
+      this.introAt.some((at) => at >= 0 && this.introClock - at < GLITCH_S) ||
       this.introDelays.size > 0
     if (keepGoing) {
       this.raf = requestAnimationFrame(this.tick)
@@ -1529,6 +1605,8 @@ export class GalleryEngine {
       this.hoverAmt,
       this.hoverPrevAmt,
       this.pressAmt,
+      this.foilU,
+      this.foilV,
     ]
   }
 
@@ -1576,6 +1654,8 @@ export class GalleryEngine {
       s: lens.s,
       mode: lens.mode,
       fog: this.reduced ? 0.35 : 0.55,
+      time: performance.now() / 1000,
+      foilTilt: this.reduced ? 0 : FOIL_TILT,
       bg: this.colors.bg,
       border: this.colors.border,
       ink: this.colors.ink,
@@ -1763,6 +1843,33 @@ export class GalleryEngine {
     return tiles
   }
 
+  /** The pop-in glitch and the hover foil for one poster. */
+  private tileFx(item: number, key: string): Pick<DrawTile, 'glitch' | 'fx'> {
+    let glitch = 0
+    const at = this.introAt[item]
+    if (!this.reduced && at >= 0) {
+      const age = this.introClock - at
+      if (age < GLITCH_S) {
+        // Fading, flickering: on for a couple of frames, off for one.
+        const flick = Math.sin(
+          (item + 1) * 91.7 + Math.floor(age / 0.045) * 12.9,
+        )
+        glitch = (1 - age / GLITCH_S) * (flick > -0.3 ? 1 : 0.2)
+      }
+    }
+    let fx: DrawTile['fx']
+    if (key === this.hoverKey && this.hoverAmt.value > 0.001) {
+      fx = [
+        Math.min(1, this.hoverAmt.value),
+        this.foilU.value,
+        this.foilV.value,
+      ]
+    } else if (key === this.hoverPrevKey && this.hoverPrevAmt.value > 0.001) {
+      fx = [Math.min(1, this.hoverPrevAmt.value), ...this.prevFoil]
+    }
+    return { glitch, fx }
+  }
+
   private tileScale(item: number, key: string) {
     let s = this.intro[item].value
     if (key === this.hoverKey) s *= 1 + 0.045 * this.hoverAmt.value
@@ -1876,6 +1983,7 @@ export class GalleryEngine {
           lodW: baseW,
           alpha: 1,
           texMix: this.texMix[item].value,
+          ...this.tileFx(item, key),
         })
         if (tiles.length > 600) return tiles
       }
@@ -1902,6 +2010,7 @@ export class GalleryEngine {
         lodW: baseW,
         alpha: 1,
         texMix: this.texMix[item].value,
+        ...this.tileFx(item, `r${k}`),
       })
     })
     return tiles

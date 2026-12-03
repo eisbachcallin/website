@@ -20,6 +20,10 @@ export interface DrawTile {
   texMix: number
   /** Googly eyes: [leftX, leftY, rightX, rightY, blink], pupil offsets in −1..1. */
   eyes?: [number, number, number, number, number]
+  /** 0..1: the pop-in glitch (sliced, RGB-split). */
+  glitch?: number
+  /** Holographic foil on hover: [amount 0..1, pointer u, pointer v] (0..1 across the poster). */
+  fx?: [number, number, number]
 }
 
 export interface FrameParams {
@@ -37,6 +41,10 @@ export interface FrameParams {
   bg: [number, number, number]
   border: [number, number, number]
   ink: [number, number, number]
+  /** Seconds, drives the glitch flicker. */
+  time: number
+  /** Max hover tilt (radians); 0 for reduced motion. */
+  foilTilt: number
 }
 
 const SEG_X = 12
@@ -53,10 +61,16 @@ uniform float uS;
 uniform float uMode;
 uniform vec2 uTilePos;
 uniform vec2 uTileSize;
+uniform vec2 uTilt;  // hover lean: rotateX, rotateY (radians)
 out vec2 vUv;
 out float vR;
 void main() {
-  vec2 p = uTilePos + (aPos - 0.5) * uTileSize - uLensOff;
+  // Lean toward the pointer (a small perspective tilt), then through the lens.
+  vec2 local = (aPos - 0.5) * uTileSize;
+  float depth = local.x * sin(uTilt.y) - local.y * sin(uTilt.x);
+  float persp = 2.8 * max(uTileSize.x, 1.0);
+  local *= persp / (persp + depth);
+  vec2 p = uTilePos + local - uLensOff;
   vec2 q = p / uLensL;
   q.y *= 1.0 - uMode;
   float r2 = dot(q, q);
@@ -85,7 +99,30 @@ uniform float uHW;      // tile height / width
 uniform float uEyes;    // 1: draw googly eyes
 uniform vec4 uPupils;   // left.xy, right.xy in -1..1
 uniform float uBlink;   // 0 open .. 1 shut
+uniform float uGlitch;  // 0..1 pop-in glitch
+uniform float uSeed;
+uniform float uTime;
+uniform vec3 uFoil;     // hover foil: amount, pointer u, pointer v
 out vec4 outColor;
+
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+// The event page's holographic band: linear-gradient(115deg, transparent 22%,
+// pink 36%, cyan 47%, yellow 58%, violet 66%, transparent 78%) at 250% size.
+vec4 foilBand(float t) {
+  vec3 pink = vec3(1.0, 0.275, 0.824);
+  vec3 cyan = vec3(0.275, 0.882, 1.0);
+  vec3 yellow = vec3(1.0, 0.925, 0.353);
+  vec3 violet = vec3(0.588, 0.431, 1.0);
+  if (t < 0.22 || t > 0.78) return vec4(0.0);
+  if (t < 0.36) return vec4(pink, 0.6 * (t - 0.22) / 0.14);
+  if (t < 0.47) return vec4(mix(pink, cyan, (t - 0.36) / 0.11), 0.6);
+  if (t < 0.58) return vec4(mix(cyan, yellow, (t - 0.47) / 0.11), mix(0.6, 0.55, (t - 0.47) / 0.11));
+  if (t < 0.66) return vec4(mix(yellow, violet, (t - 0.58) / 0.08), mix(0.55, 0.5, (t - 0.58) / 0.08));
+  return vec4(violet, 0.5 * (1.0 - (t - 0.66) / 0.12));
+}
 
 const float R = 0.165;  // eye radius, in tile widths
 const float PR = 0.078; // pupil radius
@@ -111,10 +148,49 @@ void eye(vec2 p, vec2 c, vec2 look, inout vec3 col) {
 void main() {
   vec3 empty = mix(uBg, uBorder, 0.14);
   vec3 col = empty;
+  // Pop-in glitch: a few horizontal slices jump sideways, colours split.
+  vec2 uv = vUv;
+  float split = 0.0;
+  if (uGlitch > 0.0) {
+    float frame = floor(uTime * 30.0);
+    float band = floor(vUv.y * 18.0);
+    float on = step(0.6, hash(vec2(band + uSeed * 3.1, frame)));
+    uv.x += (hash(vec2(band * 1.7, frame + uSeed)) - 0.5) * 0.18 * uGlitch * on;
+    split = 0.02 * uGlitch;
+  }
   if (uTexMix > 0.0) {
-    vec4 t = texture(uTex, uUvRect.xy + vUv * uUvRect.zw);
+    vec2 tuv = uUvRect.xy + uv * uUvRect.zw;
+    vec4 t = texture(uTex, tuv);
+    if (split > 0.0) {
+      vec2 d = vec2(split * uUvRect.z, 0.0);
+      t.r = texture(uTex, tuv + d).r;
+      t.b = texture(uTex, tuv - d).b;
+    }
     vec3 tex = t.rgb + uBg * (1.0 - t.a);
     col = mix(empty, tex, uTexMix);
+  }
+  if (uGlitch > 0.0) {
+    float scan = hash(vec2(floor(vUv.y * 140.0), floor(uTime * 30.0) + uSeed));
+    col += (scan - 0.5) * 0.12 * uGlitch;
+  }
+  // Holographic foil + glare under the pointer, like the event page's flyer.
+  if (uFoil.x > 0.0) {
+    vec2 g = uFoil.yz;
+    float px = vUv.x + 1.5 * (1.0 - g.x);
+    float py = (vUv.y + 1.5 * (1.0 - g.y)) * uHW;
+    float L = 2.5 * (0.9063 + uHW * 0.4226);
+    float t = 0.5 + ((px - 1.25) * 0.9063 + (py - 1.25 * uHW) * 0.4226) / L;
+    vec4 band = foilBand(t);
+    vec3 dodge = min(col / max(vec3(1.0) - band.rgb, vec3(0.04)), vec3(1.0));
+    col = mix(col, dodge, band.a * 0.4 * uFoil.x);
+    vec2 q = vec2(vUv.x, vUv.y * uHW);
+    vec2 c = vec2(g.x, g.y * uHW);
+    float far = max(max(length(c), length(c - vec2(1.0, 0.0))),
+                    max(length(c - vec2(0.0, uHW)), length(c - vec2(1.0, uHW))));
+    float r = length(q - c) / far;
+    float glare = r < 0.28 ? mix(0.7, 0.15, r / 0.28) : mix(0.15, 0.0, clamp((r - 0.28) / 0.3, 0.0, 1.0));
+    vec3 over = mix(2.0 * col, vec3(1.0), step(0.5, col));
+    col = mix(col, over, glare * uFoil.x);
   }
   if (uEyes > 0.5) {
     vec2 p = vec2(vUv.x, vUv.y * uHW);
@@ -168,6 +244,11 @@ const UNIFORMS = [
   'uEyes',
   'uPupils',
   'uBlink',
+  'uTilt',
+  'uGlitch',
+  'uSeed',
+  'uTime',
+  'uFoil',
 ] as const
 type UniformName = (typeof UNIFORMS)[number]
 
@@ -288,6 +369,7 @@ export class Renderer {
     gl.uniform3fv(u.uInk, frame.ink)
     gl.uniform1f(u.uDpr, this.dpr)
     gl.uniform1f(u.uFog, frame.fog)
+    gl.uniform1f(u.uTime, frame.time % 1000)
     gl.uniform1i(u.uTex, 0)
     gl.activeTexture(gl.TEXTURE0)
 
@@ -320,6 +402,18 @@ export class Renderer {
         eyesOn = false
       }
       gl.uniform1f(u.uHW, t.h / t.w)
+      gl.uniform1f(u.uGlitch, t.glitch ?? 0)
+      gl.uniform1f(u.uSeed, t.item % 97)
+      const fx = t.fx
+      if (fx) {
+        // Lean toward the pointer: the side under it dips away.
+        const k = frame.foilTilt * fx[0] * 2
+        gl.uniform2f(u.uTilt, (0.5 - fx[2]) * k, (fx[1] - 0.5) * k)
+        gl.uniform3f(u.uFoil, fx[0], fx[1], fx[2])
+      } else {
+        gl.uniform2f(u.uTilt, 0, 0)
+        gl.uniform3f(u.uFoil, 0, 0.5, 0.5)
+      }
       gl.uniform2f(u.uTilePos, t.x, t.y)
       gl.uniform2f(u.uTileSize, t.w, t.h)
       gl.uniform1f(u.uAlpha, t.alpha)

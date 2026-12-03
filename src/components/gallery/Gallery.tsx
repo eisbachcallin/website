@@ -13,7 +13,12 @@ import {
 } from './engine'
 import FallbackGrid from './FallbackGrid'
 import { paintSpecial, type SpecialKind } from './specials'
-import { GALLERY_STORAGE_KEY, useGalleryView } from './viewStore'
+import {
+  GALLERY_STORAGE_KEY,
+  markWallShown,
+  returningToWall,
+  useGalleryView,
+} from './viewStore'
 
 const STORAGE_KEY = GALLERY_STORAGE_KEY
 
@@ -126,7 +131,12 @@ export default function Gallery({ items, featured }: Props) {
   useEffect(() => {
     live.current = { items, router, mode, indexFocused }
   })
-  const lastSnapshot = useRef<GallerySnapshot | null>(saved?.snapshot ?? null)
+  // Back/forward returns to where the visitor was; any other visit starts on
+  // the newest flyer, so nobody has to go looking for it.
+  const [restore] = useState(() =>
+    returningToWall() ? (saved?.snapshot ?? null) : null,
+  )
+  const lastSnapshot = useRef<GallerySnapshot | null>(restore)
 
   useEffect(() => {
     const stage = stageRef.current
@@ -185,7 +195,14 @@ export default function Gallery({ items, featured }: Props) {
       return
     }
     engineRef.current = engine
+    markWallShown()
     queueMicrotask(() => setFocusRect(engine.centerRect()))
+
+    // The logo intro draws its neon grid on the posters' outlines.
+    const host = window as Window & { __ecGallery?: { quads: () => unknown } }
+    const api = { quads: () => engine.quads() }
+    host.__ecGallery = api
+    window.dispatchEvent(new Event('ec-gallery-ready'))
 
     // The about/camp/teaser tiles are painted in the page's fonts and colours.
     let paintRun = 0
@@ -255,6 +272,7 @@ export default function Gallery({ items, featured }: Props) {
       themeObserver.disconnect()
       index?.removeEventListener('focusin', onIndexFocus)
       index?.removeEventListener('focusout', onIndexBlur)
+      if (host.__ecGallery === api) delete host.__ecGallery
       engine.destroy()
       engineRef.current = null
       // Leaving the page for real (not a Strict Mode re-run): give the GPU

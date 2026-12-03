@@ -13,16 +13,53 @@ export const GALLERY_STORAGE_KEY = 'ebc:gallery:v3'
 let view: GalleryView | null = null
 const listeners = new Set<() => void>()
 
-/** First read in the browser: the URL (?view=date) wins, then this session's last view. */
+// Back/forward navigation: only then does the wall return to where the
+// visitor was. Every other visit starts on the newest flyer.
+let poppedAt = -Infinity
+let wallShown = false
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', () => {
+    poppedAt = performance.now()
+  })
+}
+
+function loadWasBackForward() {
+  try {
+    const nav = performance.getEntriesByType('navigation')[0] as
+      PerformanceNavigationTiming | undefined
+    return nav?.type === 'back_forward'
+  } catch {
+    return false
+  }
+}
+
+/** Did the visitor come back to the wall with the browser's back/forward buttons? */
+export function returningToWall(): boolean {
+  if (typeof window === 'undefined') return false
+  if (performance.now() - poppedAt < 3000) return true
+  return !wallShown && loadWasBackForward()
+}
+
+/** The wall has been on screen in this document (a later full-load check no longer applies). */
+export function markWallShown() {
+  wallShown = true
+}
+
+/**
+ * First read in the browser: the URL (?view=date) wins; coming back with the
+ * browser's back button restores this session's last view; otherwise shuffle.
+ */
 function initial(): GalleryView {
   try {
     const param = new URLSearchParams(location.search).get('view')
     if (param === 'date') return 'row'
     if (param === 'shuffle') return 'grid'
-    const saved = JSON.parse(
-      sessionStorage.getItem(GALLERY_STORAGE_KEY) ?? 'null',
-    )
-    if (saved?.snapshot?.mode === 'row') return 'row'
+    if (loadWasBackForward()) {
+      const saved = JSON.parse(
+        sessionStorage.getItem(GALLERY_STORAGE_KEY) ?? 'null',
+      )
+      if (saved?.snapshot?.mode === 'row') return 'row'
+    }
   } catch {}
   return 'grid'
 }
