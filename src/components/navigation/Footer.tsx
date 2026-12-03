@@ -8,7 +8,9 @@ const links = [
 
 export default function Footer() {
   return (
-    <footer className='px-4 pb-8 pt-16 sm:px-6'>
+    // Bottom padding keeps the last line clear of the round buttons fixed in the
+    // bottom corners.
+    <footer className='px-4 pb-[calc(5rem+env(safe-area-inset-bottom))] pt-16 sm:px-6'>
       <div className='mx-auto flex max-w-7xl flex-col gap-4 border-t border-ink/10 pt-6 text-sm text-muted sm:flex-row sm:items-center sm:justify-between'>
         <p>
           <span className='font-semibold text-ink'>Eisbach Callin</span> · don’t

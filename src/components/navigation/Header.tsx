@@ -1,58 +1,93 @@
 'use client'
 
-import Logo from '@/assets/Logo'
 import SortSwitch from '@/components/gallery/SortSwitch'
 import ThemeToggle from '@/components/layout/ThemeToggle'
 import clsx from 'clsx'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import HeaderLogo from './HeaderLogo'
 
 const navigation = [
+  { name: 'Home', href: '/' },
   { name: 'About', href: '/about' },
   { name: 'Camp', href: '/camp' },
 ]
 
+const isActive = (pathname: string, href: string) =>
+  href === '/'
+    ? pathname === '/'
+    : pathname === href || pathname.startsWith(`${href}/`)
+
+/** The small round glass buttons in the bottom-left corner. */
+const roundButton =
+  'glass size-10 rounded-full border border-ink/10 shadow-[0_8px_30px_-12px_rgb(0_0_0/0.3)] transition-colors hover:bg-surface'
+
 /**
- * A small bar floating at the top centre. It holds the same things on every
- * page, so its size never changes as you move around the site.
+ * The logo in the top-left corner, a glass bar with the three pages at the
+ * top centre (the same size on every page), and the display controls in the
+ * bottom-left corner: the theme everywhere, the wall's order on the homepage.
  */
 export default function Header() {
   const pathname = usePathname()
+  const home = pathname === '/'
+  const active = navigation.findIndex((item) => isActive(pathname, item.href))
 
   return (
-    <header className='pointer-events-none fixed inset-x-0 top-0 z-30 flex justify-center px-2 pt-3'>
-      <nav
-        aria-label='Main'
-        className='glass pointer-events-auto flex max-w-full items-center gap-1 rounded-full border border-ink/10 p-1 shadow-[0_8px_30px_-12px_rgb(0_0_0/0.3)]'
-      >
-        <Link
-          href='/'
-          aria-label='Eisbach Callin, all flyers'
-          className='group grid size-8 shrink-0 place-items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+    <>
+      <header>
+        <HeaderLogo className='fixed left-[max(0.75rem,env(safe-area-inset-left))] top-[max(13px,env(safe-area-inset-top))] z-30 sm:left-[max(1.25rem,env(safe-area-inset-left))]' />
+
+        {/* Centred on the window (50vw, not the scrollbar-less viewport), so
+            it sits in the same spot whether the page scrolls or not. */}
+        <nav
+          aria-label='Main'
+          className='glass fixed left-[50vw] top-[max(13px,env(safe-area-inset-top))] z-30 grid h-11 -translate-x-1/2 grid-cols-[repeat(3,3.75rem)] rounded-full border border-ink/10 p-1 shadow-[0_8px_30px_-12px_rgb(0_0_0/0.3)] min-[350px]:grid-cols-[repeat(3,4.25rem)] min-[375px]:grid-cols-[repeat(3,4.75rem)]'
         >
-          <Logo className='size-7 fill-ink transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:-rotate-12 group-hover:scale-110' />
-        </Link>
-        {navigation.map((item) => {
-          const active =
-            pathname === item.href || pathname.startsWith(`${item.href}/`)
-          return (
+          {/* The active page's pill; slides between the three, gone on pages
+              that aren't one of them (an event, a 404). */}
+          <span
+            aria-hidden
+            className={clsx(
+              'absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-full bg-ink transition-[translate,transform,opacity] duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none',
+              active < 0 ? 'scale-90 opacity-0' : 'opacity-100',
+            )}
+            style={{
+              translate: `${Math.max(active, 0) * 100}% 0`,
+            }}
+          />
+          {navigation.map((item, i) => (
             <Link
               key={item.href}
               href={item.href}
-              aria-current={active ? 'page' : undefined}
+              aria-current={i === active ? 'page' : undefined}
               className={clsx(
-                'flex min-h-8 items-center rounded-full px-2.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-                active ? 'bg-ink text-paper' : 'text-ink hover:bg-ink/[0.06]',
+                'relative grid place-items-center rounded-full text-sm font-medium transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+                i === active ? 'text-paper' : 'text-ink hover:bg-ink/[0.06]',
               )}
             >
               {item.name}
             </Link>
-          )
-        })}
-        <span aria-hidden className='mx-0.5 h-5 w-px shrink-0 bg-ink/15' />
-        <SortSwitch />
-        <ThemeToggle className='shrink-0' />
-      </nav>
-    </header>
+          ))}
+        </nav>
+      </header>
+
+      {/* A little stack, the theme in the corner on every page. On the
+          homepage on phones and tablets the flyer caption spans the bottom,
+          so there it sits just above the caption. */}
+      <div
+        role='group'
+        aria-label='Display'
+        data-display-controls
+        className={clsx(
+          'fixed left-[max(0.75rem,env(safe-area-inset-left))] z-30 flex flex-col gap-2 sm:left-[max(1.25rem,env(safe-area-inset-left))]',
+          home
+            ? 'bottom-[calc(max(0.875rem,env(safe-area-inset-bottom))+3rem)] lg:bottom-[max(0.875rem,env(safe-area-inset-bottom))]'
+            : 'bottom-[max(0.875rem,env(safe-area-inset-bottom))]',
+        )}
+      >
+        {home && <SortSwitch className={roundButton} />}
+        <ThemeToggle className={roundButton} />
+      </div>
+    </>
   )
 }

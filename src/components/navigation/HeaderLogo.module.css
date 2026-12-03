@@ -1,0 +1,128 @@
+/* The logo in the top-left corner. At rest it is a flat badge: the logo in ink
+   on a surface disc, so it reads over the flyers. Every now and then (and on
+   hover) it turns into a coin — front, back and a rim of thin strips around
+   the outer ring — and makes one full turn around its vertical axis.
+   HeaderLogo.tsx sets [data-spin] for one turn and removes it at the end.
+
+   Everything inside .view is laid out 3× larger (a 120px coin, 15px thick)
+   and scaled down to 40px: Chrome rasterises layers under a perspective at
+   1× (ignoring the screen's pixel ratio), which made the turning coin soft
+   and jaggy on retina screens. Drawn 3× larger, it stays sharp. */
+
+.logo {
+  --size: 120px;
+  --depth: 15px;
+  position: relative;
+  display: block;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 9999px;
+}
+
+.view {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
+  transform: scale(calc(1 / 3));
+  perspective: 660px;
+  pointer-events: none;
+}
+
+.coin {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+/* Fills the logo's holes. Tucked just inside the outer ring, so no light
+   fringe shows around its edge. */
+.face::before {
+  content: '';
+  position: absolute;
+  inset: 4.5px;
+  border-radius: 50%;
+  background: rgb(var(--c-surface));
+  box-shadow: 0 18px 54px -24px rgb(0 0 0 / 0.45);
+}
+
+.face svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: rgb(var(--c-ink));
+}
+
+.back {
+  transform: rotateY(180deg) translateZ(calc(var(--depth) / 2));
+}
+
+/* One strip of the rim: --a is its angle around the ring, --front and --back
+   its colour at the front and back edge (the accent, darker towards the top,
+   the bottom and the back). Turned flat (rotateX) so it spans the depth. */
+.rim {
+  position: absolute;
+  left: calc(50% - 6.9px);
+  top: calc(50% - var(--depth) / 2);
+  width: 13.8px;
+  height: var(--depth);
+  background: linear-gradient(var(--back), var(--front));
+  transform: rotate(var(--a)) translateY(calc(var(--size) / -2 + 0.75px))
+    rotateX(90deg);
+}
+
+/* Flat at rest: only the front face exists. */
+.back,
+.rim {
+  display: none;
+}
+
+.logo[data-spin] .back,
+.logo[data-spin] .rim {
+  display: block;
+}
+
+.logo[data-spin] .front {
+  transform: translateZ(calc(var(--depth) / 2));
+}
+
+.logo[data-spin] .coin {
+  animation: spin 1300ms both;
+}
+
+/* A little wind-up, one full turn that overshoots a touch, and back to flat.
+   The slight tilt shows the rim's top and bottom edge too. */
+@keyframes spin {
+  0% {
+    transform: rotateX(0deg) rotateY(0deg) scale(1);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
+  }
+  14% {
+    transform: rotateX(10deg) rotateY(-28deg) scale(1.06);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1);
+  }
+  80% {
+    transform: rotateX(-8deg) rotateY(374deg) scale(1.12);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1);
+  }
+  100% {
+    transform: rotateX(0deg) rotateY(360deg) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo[data-spin] .coin {
+    animation: none;
+  }
+}

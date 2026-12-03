@@ -1,6 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Dev only: the bottom-left corner holds the theme (and wall order)
+  // buttons, the top corners the logo and the event page's close button.
+  devIndicators: { position: 'bottom-right' },
   // The homepage re-renders hourly to pick the next event, reading the MDX
   // files at runtime, so ship them with the server bundle.
   outputFileTracingIncludes: {
