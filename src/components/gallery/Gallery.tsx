@@ -12,6 +12,7 @@ import {
   type Marker,
 } from './engine'
 import FallbackGrid from './FallbackGrid'
+import { Dither } from './dither'
 import { paintSpecial, type SpecialKind } from './specials'
 import {
   GALLERY_STORAGE_KEY,
@@ -81,6 +82,11 @@ function readColors() {
   return { bg: rgb('paper'), border: rgb('frame'), ink: rgb('ink') }
 }
 
+/** How strong the backdrop's dots are: light ink on dark paper reads louder. */
+function ditherAlpha() {
+  return document.documentElement.dataset.theme === 'dark' ? 0.045 : 0.06
+}
+
 export function formatDate(iso: string) {
   const [y, m, d] = iso.slice(0, 10).split('-')
   return `${d}.${m}.${y}`
@@ -98,6 +104,7 @@ export default function Gallery({ items, featured }: Props) {
   const router = useRouter()
   const stageRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const ditherRef = useRef<HTMLCanvasElement>(null)
   const engineRef = useRef<GalleryEngine | null>(null)
   const markerRefs = useRef(new Map<number, HTMLButtonElement>())
   const controlsRef = useRef<HTMLDivElement>(null)
@@ -120,6 +127,7 @@ export default function Gallery({ items, featured }: Props) {
   const [hovered, setHovered] = useState(-1)
   const [announced, setAnnounced] = useState('')
   const [ready, setReady] = useState(false)
+  const [backdrop, setBackdrop] = useState(false)
   const [hint, setHint] = useState(() => !saved)
   const [focusRect, setFocusRect] = useState<Rect | null>(null)
   const [indexFocused, setIndexFocused] = useState(false)
@@ -141,8 +149,9 @@ export default function Gallery({ items, featured }: Props) {
   useEffect(() => {
     const stage = stageRef.current
     const canvas = canvasRef.current
+    const ditherCanvas = ditherRef.current
     const anchor = document.getElementById('gallery-anchor')
-    if (!webgl || !stage || !canvas || !anchor) return
+    if (!webgl || !stage || !canvas || !ditherCanvas || !anchor) return
     const all = live.current.items
 
     let engine: GalleryEngine
@@ -196,11 +205,31 @@ export default function Gallery({ items, featured }: Props) {
     }
     engineRef.current = engine
     markWallShown()
+
+    // The quiet dithered backdrop between the posters. It waits for the logo
+    // intro to let go, so the intro has the GPU to itself.
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const dither = Dither.create({
+      canvas: ditherCanvas,
+      camera: () => engine.drift(),
+      reducedMotion,
+    })
+    dither?.setColors(readColors().ink, ditherAlpha())
+    const startDither = () => {
+      if (!dither || document.documentElement.dataset.intro === 'play') return
+      dither.start()
+      setBackdrop(true)
+    }
+    startDither()
     queueMicrotask(() => setFocusRect(engine.centerRect()))
 
-    // The logo intro draws its neon grid on the posters' outlines.
-    const host = window as Window & { __ecGallery?: { quads: () => unknown } }
-    const api = { quads: () => engine.quads() }
+    // The logo intro draws its neon blueprint on the wall's lines and the
+    // posters' outlines.
+    const host = window as Window & { __ecGallery?: unknown }
+    const api = {
+      quads: () => engine.quads(),
+      guides: () => engine.guides(),
+    }
     host.__ecGallery = api
     window.dispatchEvent(new Event('ec-gallery-ready'))
 
@@ -239,10 +268,15 @@ export default function Gallery({ items, featured }: Props) {
     const root = document.documentElement
     let theme = root.dataset.theme
     const themeObserver = new MutationObserver(() => {
-      if (root.dataset.intro !== 'play') engine.releaseIntro()
+      if (root.dataset.intro !== 'play') {
+        engine.releaseIntro()
+        startDither()
+      }
       if (root.dataset.theme === theme) return
       theme = root.dataset.theme
-      engine.setColors(readColors())
+      const colors = readColors()
+      engine.setColors(colors)
+      dither?.setColors(colors.ink, ditherAlpha())
       paint()
     })
     themeObserver.observe(document.documentElement, {
@@ -275,11 +309,13 @@ export default function Gallery({ items, featured }: Props) {
       if (host.__ecGallery === api) delete host.__ecGallery
       engine.destroy()
       engineRef.current = null
+      dither?.destroy()
       // Leaving the page for real (not a Strict Mode re-run): give the GPU
-      // context back instead of waiting for garbage collection.
-      if (!canvas.isConnected) {
-        const gl = canvas.getContext('webgl2')
-        canvas.width = canvas.height = 1
+      // contexts back instead of waiting for garbage collection.
+      for (const c of [canvas, ditherCanvas]) {
+        if (c.isConnected) continue
+        const gl = c.getContext('webgl2')
+        c.width = c.height = 1
         gl?.getExtension('WEBGL_lose_context')?.loseContext()
       }
     }
@@ -326,6 +362,18 @@ export default function Gallery({ items, featured }: Props) {
       className='gallery-ui-stage group absolute inset-0 cursor-grab touch-none select-none bg-paper outline-none'
       style={{ WebkitTouchCallout: 'none' }}
     >
+      <div
+        aria-hidden
+        className='pointer-events-none absolute inset-0 overflow-hidden'
+      >
+        <canvas
+          ref={ditherRef}
+          className={clsx(
+            'gallery-dither absolute left-0 top-0 transition-opacity duration-1000 [image-rendering:pixelated]',
+            backdrop ? 'opacity-100' : 'opacity-0',
+          )}
+        />
+      </div>
       <canvas
         ref={canvasRef}
         aria-hidden

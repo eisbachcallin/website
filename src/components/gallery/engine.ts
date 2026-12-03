@@ -251,6 +251,7 @@ export class GalleryEngine {
   private pressAmt: Spring
   private smoothV: [number, number] = [0, 0]
   private prevCam: [number, number] = [0, 0]
+  private travelled: [number, number] = [0, 0]
   private lastGridCam: [number, number] = [0, 0]
   private introStarted = false
   private introHeld = false
@@ -521,6 +522,16 @@ export class GalleryEngine {
     return true
   }
 
+  /**
+   * How far the wall has travelled, in view px, counting only real motion
+   * (drags, glides, snaps): grid↔row flights switch coordinate systems and
+   * are left out, and resizes rescale smoothly. The dither backdrop drifts
+   * along with it.
+   */
+  drift(): [number, number] {
+    return [this.travelled[0], this.travelled[1]]
+  }
+
   /** On-screen rectangle of the centre poster at rest (for the focus ring). */
   centerRect() {
     const row = this.mode === 'row'
@@ -535,13 +546,18 @@ export class GalleryEngine {
    * neon grid on these, right where the posters are about to pop in.
    */
   quads(): { pts: [number, number][]; d: number }[] {
-    const tiles =
-      this.phase === 'row' ? this.rowTiles(1) : this.gridTiles(1, true)
+    return this.outlines().map(({ pts, d }) => ({ pts, d }))
+  }
+
+  /** quads(), plus each poster's distance from the centre in cells. */
+  private outlines() {
+    const row = this.phase === 'row'
+    const tiles = row ? this.rowTiles(1) : this.gridTiles(1, true)
     const stage = this.opts.stage.getBoundingClientRect()
     const lens: Lens = { ...this.lens(), s: this.restS }
     const ox = stage.left + this.cx
     const oy = stage.top + this.cy
-    const out: { pts: [number, number][]; d: number }[] = []
+    const out: { pts: [number, number][]; d: number; cells: number }[] = []
     for (const t of tiles) {
       const hw = t.lodW / 2
       const hh = (t.lodW * DIN) / 2
@@ -564,9 +580,153 @@ export class GalleryEngine {
           pts.push([ox + sx, oy + sy])
         }
       })
-      out.push({ pts, d: Math.hypot(t.x, t.y) })
+      out.push({
+        pts,
+        d: Math.hypot(t.x, t.y),
+        cells: row
+          ? Math.abs(t.x) / this.rowCW
+          : Math.hypot(t.x / this.lat.cw, t.y / this.lat.ch),
+      })
     }
     return out.sort((a, b) => a.d - b.d)
+  }
+
+  /**
+   * The wall's construction lines at rest, in viewport pixels, bent by the
+   * lens: the top and bottom edge of every poster row run across the whole
+   * screen ('h'), and every poster's left and right edge runs over its whole
+   * height ('v'). The wall is a brick pattern, so a vertical line only
+   * coincides with poster edges in every other row. Each line's points run
+   * from just past one screen edge to just past the opposite one. Also the
+   * poster outlines (as quads(), plus when each one starts to pop in after
+   * the intro lets go, in ms), the lens centre and the on-screen cell size
+   * there. The logo intro draws its blueprint from these.
+   */
+  guides(): {
+    lines: { pts: [number, number][]; axis: 'h' | 'v' }[]
+    quads: { pts: [number, number][]; d: number; delay: number }[]
+    origin: [number, number]
+    cell: [number, number]
+  } {
+    const stage = this.opts.stage.getBoundingClientRect()
+    const lens: Lens = { ...this.lens(), s: this.restS }
+    const ox = stage.left + this.cx
+    const oy = stage.top + this.cy
+    const vw = document.documentElement.clientWidth || window.innerWidth
+    const vh = document.documentElement.clientHeight || window.innerHeight
+    const row = this.phase === 'row'
+
+    // The part of the plane the viewport shows (padded by a cell), found by
+    // inverting the lens along the viewport's edges.
+    const horizon = lensHorizon(lens.s) * 0.985
+    let x0 = 0
+    let x1 = 0
+    let y0 = 0
+    let y1 = 0
+    for (let i = 0; i <= 8; i++) {
+      for (let j = 0; j <= 8; j++) {
+        if (i !== 0 && i !== 8 && j !== 0 && j !== 8) continue
+        let px = (vw * i) / 8 - ox
+        let py = (vh * j) / 8 - oy
+        const rq = Math.hypot(px / lens.lx, (py / lens.ly) * (1 - lens.mode))
+        if (rq > horizon) {
+          px *= horizon / rq
+          py *= horizon / rq
+        }
+        const inv = lensInverse(px, py, lens)
+        if (!inv) continue
+        x0 = Math.min(x0, inv[0])
+        x1 = Math.max(x1, inv[0])
+        y0 = Math.min(y0, inv[1])
+        y1 = Math.max(y1, inv[1])
+      }
+    }
+    const cw = row ? this.rowCW : this.lat.cw
+    const ch = row ? this.rowH : this.lat.ch
+    x0 = Math.max(x0 - cw, -vw * 4)
+    x1 = Math.min(x1 + cw, vw * 4)
+    y0 = Math.max(y0 - ch, -vh * 4)
+    y1 = Math.min(y1 + ch, vh * 4)
+
+    const toScreen = (x: number, y: number): [number, number] => {
+      const [sx, sy] = lensForward(x, y, lens)
+      return [ox + sx, oy + sy]
+    }
+    // The stretch of a sampled line that's on screen, plus one point past
+    // each end; nothing when it never crosses the viewport.
+    const clip = (pts: [number, number][]) => {
+      const on = (p: [number, number]) =>
+        p[0] >= 0 && p[0] <= vw && p[1] >= 0 && p[1] <= vh
+      const first = pts.findIndex(on)
+      if (first < 0) return null
+      let last = pts.length - 1
+      while (!on(pts[last])) last--
+      return pts.slice(Math.max(0, first - 1), last + 2)
+    }
+    const SAMPLES = 96
+    const lines: { pts: [number, number][]; axis: 'h' | 'v' }[] = []
+    const addH = (y: number) => {
+      const pts: [number, number][] = []
+      for (let i = 0; i <= SAMPLES; i++)
+        pts.push(toScreen(x0 + ((x1 - x0) * i) / SAMPLES, y))
+      const clipped = clip(pts)
+      if (clipped) lines.push({ pts: clipped, axis: 'h' })
+    }
+    const addV = (x: number) => {
+      const pts: [number, number][] = []
+      for (let i = 0; i <= SAMPLES; i++)
+        pts.push(toScreen(x, y0 + ((y1 - y0) * i) / SAMPLES))
+      const clipped = clip(pts)
+      if (clipped) lines.push({ pts: clipped, axis: 'v' })
+    }
+
+    if (row) {
+      addH(-this.rowH / 2)
+      addH(this.rowH / 2)
+      const rx = this.rowX.value
+      const k0 = Math.max(0, Math.floor((rx + x0) / this.rowCW))
+      const k1 = Math.min(this.rowCount - 1, Math.ceil((rx + x1) / this.rowCW))
+      for (let k = k0; k <= k1; k++) {
+        addV(k * this.rowCW - rx - this.rowW / 2)
+        addV(k * this.rowCW - rx + this.rowW / 2)
+      }
+    } else {
+      const lat = this.lat
+      const camX = this.camX.value
+      const camY = this.camY.value
+      const r0 = Math.floor((camY + y0) / lat.ch)
+      const r1 = Math.ceil((camY + y1) / lat.ch)
+      for (let r = r0; r <= r1; r++) {
+        addH(r * lat.ch - camY - this.tileH / 2)
+        addH(r * lat.ch - camY + this.tileH / 2)
+      }
+      // Two families of verticals: even rows' columns and odd rows' (shifted
+      // by half a cell).
+      for (const p of [0, 1]) {
+        const c0 = Math.floor((camX + x0 - p * lat.shear) / lat.cw)
+        const c1 = Math.ceil((camX + x1 - p * lat.shear) / lat.cw)
+        for (let c = c0; c <= c1; c++) {
+          const x = c * lat.cw + p * lat.shear - camX
+          addV(x - this.tileW / 2)
+          addV(x + this.tileW / 2)
+        }
+      }
+    }
+
+    // Same timing as the pop-in wave (see startIntroWhenReady), in ms.
+    const quads = this.outlines().map(({ pts, d, cells }) => ({
+      pts,
+      d,
+      delay: (0.08 + Math.min(cells, INTRO_MAX_CELLS) * 0.07) * 1000,
+    }))
+    return {
+      lines,
+      quads,
+      origin: [ox, oy],
+      cell: row
+        ? [this.rowCW * lens.s, this.rowH * lens.s]
+        : [this.lat.cw * lens.s, this.lat.ch * lens.s],
+    }
   }
 
   snapshot(): GallerySnapshot {
@@ -1520,6 +1680,10 @@ export class GalleryEngine {
       this.smoothV[1] += (vy - this.smoothV[1]) * f
     }
     const camMoved = cam[0] !== this.prevCam[0] || cam[1] !== this.prevCam[1]
+    if (camMoved && !this.transition) {
+      this.travelled[0] += cam[0] - this.prevCam[0]
+      this.travelled[1] += cam[1] - this.prevCam[1]
+    }
     this.prevCam = cam
     const speed = Math.hypot(this.smoothV[0], this.smoothV[1])
     const energy = this.reduced ? 0 : Math.min(1, speed / 2600)

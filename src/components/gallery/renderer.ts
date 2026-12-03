@@ -204,9 +204,11 @@ void main() {
   float edge = min(dpx.x, dpx.y);
   float bw = max(1.0, uDpr);
   col = mix(col, uBorder, 1.0 - smoothstep(bw - 0.5, bw + 0.5, edge));
-  // Far-out posters sink into the background, which sells the bubble.
-  col = mix(col, uBg, smoothstep(0.85, 2.4, vR) * uFog);
-  float a = uAlpha * clamp(edge, 0.0, 1.0);
+  // Far-out posters sink into the background, which sells the bubble; they
+  // also thin out a little, so the dithered backdrop shows through.
+  float fog = smoothstep(0.85, 2.4, vR) * uFog;
+  col = mix(col, uBg, fog);
+  float a = uAlpha * clamp(edge, 0.0, 1.0) * (1.0 - 0.45 * fog);
   outColor = vec4(col * a, a);
 }`
 
@@ -266,7 +268,7 @@ export class Renderer {
   static create(canvas: HTMLCanvasElement): Renderer | null {
     const gl = canvas.getContext('webgl2', {
       antialias: false, // the fragment shader anti-aliases tile edges itself
-      alpha: false,
+      alpha: true, // the dithered backdrop shows between the posters
       depth: false,
       stencil: false,
       premultipliedAlpha: true,
@@ -352,7 +354,7 @@ export class Renderer {
     const gl = this.gl
     const u = this.u
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
-    gl.clearColor(frame.bg[0], frame.bg[1], frame.bg[2], 1)
+    gl.clearColor(0, 0, 0, 0)
     gl.clear(gl.COLOR_BUFFER_BIT)
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
