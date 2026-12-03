@@ -1,5 +1,4 @@
 import React from 'react'
-import Link from 'next/link'
 
 interface RenderLinksProps {
   links: Array<{
@@ -10,22 +9,26 @@ interface RenderLinksProps {
 
 const RenderLinks: React.FC<RenderLinksProps> = ({ links }) => {
   return (
-    <div className='flex flex-col space-y-2'>
+    <ul className='not-prose flex flex-wrap gap-2'>
       {links.map((link, i) => (
-        <div key={i} className='group flex items-center font-mono uppercase'>
-          <div className='pr-1'>{link.title}</div>
-          <Link
+        <li key={i}>
+          <a
             href={link.href}
             target='_blank'
             rel='noopener noreferrer'
-            className='font-sans text-accent group-hover:text-default'
+            className='group inline-flex items-center gap-1.5 rounded-full border border-ink/15 px-4 py-2 text-sm font-medium transition-colors hover:bg-ink/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
           >
-            {' '}
-            ↗
-          </Link>
-        </div>
+            {link.title}
+            <span
+              aria-hidden
+              className='text-accent transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:-translate-y-0.5 group-hover:translate-x-0.5'
+            >
+              ↗
+            </span>
+          </a>
+        </li>
       ))}
-    </div>
+    </ul>
   )
 }
 

@@ -8,15 +8,27 @@ interface ResidentSectionProps {
 
 const ResidentSection = ({ residents, label }: ResidentSectionProps) => {
   return (
-    <section className='flex flex-col gap-y-2'>
-      <div className='flex'>
-        <h2 className='bg-invert p-[0.05rem] text-sm font-light uppercase leading-none text-invert'>
+    <section
+      id='residents'
+      aria-labelledby='residents-heading'
+      className='scroll-mt-28'
+    >
+      <div className='flex items-baseline gap-3'>
+        <h2
+          id='residents-heading'
+          className='text-2xl font-semibold tracking-tight sm:text-3xl'
+        >
           {label}
         </h2>
+        <span className='font-mono text-sm tabular-nums text-muted'>
+          {String(residents.length).padStart(2, '0')}
+        </span>
       </div>
-      <div className={'grid gap-2 lg:grid-cols-2 xl:col-span-5 xl:grid-cols-1'}>
+
+      {/* Bios differ a lot in length, so cards flow as a masonry of columns. */}
+      <div className='mt-6 gap-4 sm:columns-2 sm:gap-5 lg:columns-3'>
         {residents.map((resident) => (
-          <ResidentCard key={resident.name} residents={resident} />
+          <ResidentCard key={resident.name} resident={resident} />
         ))}
       </div>
     </section>

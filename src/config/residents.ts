@@ -67,7 +67,7 @@ const residents: Resident[] = [
     links: [
       {
         url: 'https://m.facebook.com/people/MC-Treasure-Irie/100030951506983/',
-        platform: 'Soundcloud',
+        platform: 'Facebook',
       },
     ],
   },

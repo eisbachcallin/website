@@ -1,56 +1,55 @@
 'use client'
 
 import Logo from '@/assets/Logo'
-import Link from 'next/link'
+import ThemeToggle from '@/components/layout/ThemeToggle'
 import clsx from 'clsx'
+import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
-type HeaderProps = {
-  className?: string
-}
-
 const navigation = [
-  { name: 'next', href: '/' },
-  { name: 'past', href: '/past' },
-  { name: 'camp', href: '/camp' },
-  { name: 'about', href: '/about' },
+  { name: 'About', href: '/about' },
+  { name: 'Camp', href: '/camp' },
 ]
 
-const Header: React.FC<HeaderProps> = ({ className }) => {
-  const currentRoute = usePathname()
-  const linkStyle = 'text-sm font-light uppercase leading-none'
-  const activeStyle = linkStyle + ' text-invert bg-invert'
-  const nonActiveStyle = linkStyle + ' text-default hover:text-accent'
+export default function Header() {
+  const pathname = usePathname()
+
   return (
-    <header
-      className={clsx('sticky top-0 z-10 border-y border-default', className)}
-    >
+    <header className='pointer-events-none fixed inset-x-0 top-0 z-30 px-3 pt-3 sm:px-4'>
       <nav
-        className='mx-auto flex max-w-max items-center justify-between bg-default p-2 xl:border-x xl:border-default'
-        aria-label='Global'
+        aria-label='Main'
+        className='glass pointer-events-auto mx-auto flex max-w-7xl items-center justify-between gap-2 rounded-full border border-ink/10 py-1 pl-1.5 pr-1 shadow-[0_8px_30px_-12px_rgb(0_0_0/0.25)]'
       >
-        <div className='flex lg:flex-1'>
-          <Link href={'/'} className='-m-1.5 p-1.5'>
-            <span className='sr-only'>Eisbach Callin</span>
-            <Logo className='h-6 w-6 fill-default' />
-          </Link>
-        </div>
-        <div className='flex items-center gap-x-4'>
-          {navigation.map((item, i) => (
-            <Link
-              key={i}
-              href={item.href}
-              className={
-                currentRoute === `${item.href}` ? activeStyle : nonActiveStyle
-              }
-            >
-              {item.name}
-            </Link>
-          ))}
+        <Link
+          href='/'
+          className='group flex items-center gap-2 rounded-full py-1 pl-1 pr-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+        >
+          <Logo className='size-8 fill-ink transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:-rotate-12 group-hover:scale-110' />
+          <span className='text-[15px] font-semibold tracking-tight max-[359px]:sr-only'>
+            Eisbach Callin
+          </span>
+        </Link>
+        <div className='flex items-center gap-0.5'>
+          {navigation.map((item) => {
+            const active =
+              pathname === item.href || pathname.startsWith(`${item.href}/`)
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? 'page' : undefined}
+                className={clsx(
+                  'rounded-full px-2.5 py-2 text-[15px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:px-3.5',
+                  active ? 'bg-ink text-paper' : 'text-ink hover:bg-ink/[0.06]',
+                )}
+              >
+                {item.name}
+              </Link>
+            )
+          })}
+          <ThemeToggle />
         </div>
       </nav>
     </header>
   )
 }
-
-export default Header

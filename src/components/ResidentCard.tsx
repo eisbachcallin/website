@@ -1,53 +1,62 @@
 import { Resident } from '@/config/residents'
 import Image from 'next/image'
-import Link from 'next/link'
 
 interface ResidentCardProps {
-  residents: Resident
+  resident: Resident
 }
 
-const ResidentCard = ({ residents }: ResidentCardProps) => {
-  return (
-    <div id={residents.name} className='grid grid-cols-1 gap-4 sm:grid-cols-3'>
-      <div className='relative border border-default'>
-        {' '}
-        <Image
-          width={640}
-          height={640}
-          sizes='(min-width: 1280px) 23.26vw, (min-width: 1040px) calc(16.36vw - 13px), (min-width: 640px) calc(33.42vw - 19px), calc(100vw - 18px)'
-          src={residents.avatar}
-          alt={residents.name}
-          className='aspect-din h-full w-full object-cover'
-        />
-      </div>
+// Card width = one masonry column inside <Page>, minus the card's padding and borders.
+const avatarSizes =
+  '(min-width: 1280px) 362px, (min-width: 1024px) calc(33.3vw - 65px), (min-width: 640px) calc(50vw - 70px), calc(100vw - 60px)'
 
-      <div className='mb-2 space-y-2 text-default sm:col-span-2 sm:max-w-[60ch]'>
-        <h2 className='font-mono text-lg font-semibold uppercase'>
-          {residents.name}
-        </h2>
-        <p className='font-sans text-base'>{residents.description}</p>
-        <div className='flex flex-col space-y-2'>
-          {residents.links &&
-            residents.links.map((link, index) => (
-              <div
-                key={index}
-                className='group flex items-center font-mono uppercase'
-              >
-                <div className='pr-1'>{link.platform}</div>
-                <Link
+const ResidentCard = ({ resident }: ResidentCardProps) => {
+  return (
+    <article
+      // Event pages link here (/about#Miso); scroll-mt clears the floating header.
+      id={resident.name}
+      className='group mb-4 scroll-mt-28 break-inside-avoid rounded-3xl border border-ink/10 bg-surface p-3 sm:mb-5 sm:p-4'
+    >
+      <Image
+        width={640}
+        height={640}
+        sizes={avatarSizes}
+        src={resident.avatar}
+        alt={resident.name}
+        className='aspect-square w-full border border-frame object-cover transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-safe:group-hover:-rotate-2 motion-safe:group-hover:scale-[1.02]'
+      />
+
+      <div className='px-1 pb-1 pt-4 sm:px-2'>
+        <h3 className='text-xl font-semibold tracking-tight sm:text-2xl'>
+          {resident.name}
+        </h3>
+        <p className='mt-2 text-base leading-relaxed text-ink/85'>
+          {resident.description}
+        </p>
+
+        {resident.links && resident.links.length > 0 && (
+          <ul className='mt-4 flex flex-wrap gap-2'>
+            {resident.links.map((link) => (
+              <li key={link.url}>
+                <a
                   href={link.url}
                   target='_blank'
                   rel='noopener noreferrer'
-                  className='font-sans text-accent group-hover:text-default'
+                  className='group/pill inline-flex items-center gap-1.5 rounded-full border border-ink/15 px-4 py-2 text-sm font-medium transition-colors hover:bg-ink/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
                 >
-                  {' '}
-                  ↗
-                </Link>
-              </div>
+                  {link.platform}
+                  <span
+                    aria-hidden
+                    className='text-accent transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover/pill:-translate-y-0.5 group-hover/pill:translate-x-0.5'
+                  >
+                    ↗
+                  </span>
+                </a>
+              </li>
             ))}
-        </div>
+          </ul>
+        )}
       </div>
-    </div>
+    </article>
   )
 }
 

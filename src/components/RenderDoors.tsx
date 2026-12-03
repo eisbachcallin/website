@@ -9,24 +9,31 @@ interface DoorsProps {
   }
 }
 
+// Same size as the date chip in EventHero: static info chips are px-3 py-1, link pills px-4 py-2.
+const chip = 'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm'
+
 const RenderDoors: React.FC<DoorsProps> = ({ timeDoors, price, before }) => {
-  const isNumericPrice = !isNaN(Number(price))
+  const priceLabel = price.trim()
+  const isNumericPrice = !isNaN(Number(priceLabel))
 
   return (
-    <div className='flex space-x-1 font-mono uppercase'>
-      <div>Doors {timeDoors}h</div>
-      <div className='text-accent'>/</div>
-      <div className='font-medium'>
-        {price}
-        {isNumericPrice && '€'}
-      </div>
+    <div className='not-prose flex flex-wrap items-center gap-2'>
+      <span className={`${chip} border border-ink/15`}>
+        Doors <span className='font-mono tabular-nums'>{timeDoors}h</span>
+      </span>
+      <span className={`${chip} bg-ink font-semibold text-paper`}>
+        {isNumericPrice ? (
+          <span className='font-mono tabular-nums'>{priceLabel}€</span>
+        ) : (
+          priceLabel
+        )}
+      </span>
       {before && (
-        <>
-          <div className='text-accent'>/</div>
-          <div>
-            {before.priceBefore}€ before {before.timeBefore}
-          </div>
-        </>
+        <span className={`${chip} border border-ink/15`}>
+          <span className='font-mono tabular-nums'>{before.priceBefore}€</span>{' '}
+          before{' '}
+          <span className='font-mono tabular-nums'>{before.timeBefore}h</span>
+        </span>
       )}
     </div>
   )

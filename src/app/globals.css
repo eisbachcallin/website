@@ -2,64 +2,146 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ───────────── Theme tokens (RGB channels, see tailwind.config.js) ───────────── */
+
 @layer base {
-  :root {
-    --color-black: 0 0 0;
-    --color-white: 255 255 255;
-
-    --color-blue: 59 130 246;
-    --color-sky: 14 165 233;
-
-    --color-purple: 168 85 247;
-    --color-fuchsia: 217 70 239;
-
-    --color-lime: 163 230 53;
-    --color-orange: 249 115 22;
-  }
-
+  :root,
   [data-theme='light'] {
-    --color-bg-default: rgba(var(--color-white));
-    --color-bg-invert: rgba(var(--color-black));
-    --color-bg-accent: rgba(var(--color-sky));
-
-    --color-border-default: rgba(var(--color-sky));
-    --color-border-invert: rgba(var(--color-white));
-    --color-border-accent: rgba(var(--color-black));
-
-    --color-stroke-default: rgba(var(--color-sky));
-    --color-stroke-invert: rgba(var(--color-white));
-    --color-stroke-accent: rgba(var(--color-blue));
-
-    --color-fill-default: rgba(var(--color-black));
-    --color-fill-invert: rgba(var(--color-white));
-    --color-fill-accent: rgba(var(--color-blue));
-
-    --color-text-default: rgba(var(--color-black));
-    --color-text-invert: rgba(var(--color-white));
-    --color-text-accent: rgba(var(--color-blue));
-    --color-text-onaccent: rgba(var(--color-black));
+    --c-paper: 246 245 240; /* warm off-white */
+    --c-surface: 255 255 255;
+    --c-ink: 17 17 20;
+    --c-muted: 96 96 106;
+    --c-accent: 41 82 255; /* electric blue */
+    --c-on-accent: 255 255 255;
+    --c-frame: 14 165 233; /* sky: the flyer frames */
+    color-scheme: light;
   }
 
   [data-theme='dark'] {
-    --color-bg-default: rgba(var(--color-black));
-    --color-bg-invert: rgba(var(--color-white));
-    --color-bg-accent: rgba(var(--color-purple));
-
-    --color-border-default: rgba(var(--color-fuchsia));
-    --color-border-invert: rgba(var(--color-black));
-    --color-border-accent: rgba(var(--color-purple));
-
-    --color-stroke-default: rgba(var(--color-fuchsia));
-    --color-stroke-invert: rgba(var(--color-black));
-    --color-stroke-accent: rgba(var(--color-purple));
-
-    --color-fill-default: rgba(var(--color-white));
-    --color-fill-invert: rgba(var(--color-black));
-    --color-fill-accent: rgba(var(--color-purple));
-
-    --color-text-default: rgba(var(--color-white));
-    --color-text-invert: rgba(var(--color-black));
-    --color-text-accent: rgba(var(--color-purple));
-    --color-text-onaccent: rgba(var(--color-white));
+    --c-paper: 11 11 14;
+    --c-surface: 24 24 30;
+    --c-ink: 244 244 246;
+    --c-muted: 160 160 172;
+    --c-accent: 200 90 255; /* ultraviolet */
+    --c-on-accent: 11 11 14;
+    --c-frame: 217 70 239; /* fuchsia */
+    color-scheme: dark;
   }
+
+  html {
+    font-optical-sizing: auto;
+    /* Anchors and focused elements stay clear of the floating header. */
+    scroll-padding-top: 5.5rem;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-paper font-sans text-ink antialiased;
+  }
+
+  ::selection {
+    @apply bg-accent text-on-accent;
+  }
+}
+
+@layer utilities {
+  /* Bricolage Grotesque's width axis: poster-ish condensed headlines. */
+  .font-condensed {
+    font-stretch: 78%;
+  }
+
+  /* Frosted panel for things floating over the flyers. */
+  .glass {
+    background: rgb(var(--c-surface) / 0.9);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    backdrop-filter: blur(16px) saturate(1.4);
+  }
+}
+
+/* ───────────── Home: full-screen poster gallery ───────────── */
+
+@layer components {
+  .gallery-stage {
+    /* Space taken by the floating header above and the controls below. */
+    --g-top: 4.5rem;
+    --g-bottom: calc(6.5rem + env(safe-area-inset-bottom));
+  }
+
+  /* The centre poster. The gallery measures it to size every other poster. */
+  .gallery-anchor {
+    position: absolute;
+    left: 50%;
+    top: calc(var(--g-top) + (100dvh - var(--g-top) - var(--g-bottom)) / 2);
+    width: min(
+      clamp(180px, 50vw, 330px),
+      calc((100dvh - var(--g-top) - var(--g-bottom)) * 0.6 / 1.4142)
+    );
+    aspect-ratio: 1 / 1.4142;
+    transform: translate(-50%, -50%);
+  }
+
+  .gallery-controls {
+    padding-bottom: max(0.875rem, env(safe-area-inset-bottom));
+  }
+
+  /* Floating markers that point at things worth scrolling to. */
+  .gallery-marker {
+    position: absolute;
+    left: 0;
+    top: 0;
+    will-change: transform;
+  }
+
+  .gallery-marker-bob {
+    animation: gallery-bob 2.4s ease-in-out infinite;
+  }
+
+  .gallery-marker-arrow {
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+}
+
+/* Stickers land with a little slap. */
+@keyframes sticker-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6) rotate(-14deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(-3deg);
+  }
+}
+
+@keyframes gallery-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gallery-marker-bob {
+    animation: none;
+  }
+}
+
+/* The gallery owns the whole screen: no page scroll, no footer. */
+html:has(.gallery-stage),
+html:has(.gallery-stage) body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body:has(.gallery-stage) footer {
+  display: none;
+}
+
+/* The fallback grid already links every event; drop the hidden duplicate list. */
+.gallery-stage:has([data-gallery-fallback]) #gallery-index {
+  display: none;
 }
