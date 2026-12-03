@@ -54,6 +54,8 @@ export interface GallerySnapshot {
 export interface EngineCallbacks {
   /** The poster nearest the centre changed. */
   onCenterChange?: (item: number) => void
+  /** The mouse moved onto a poster (item) or off all posters (−1). */
+  onHoverChange?: (item: number) => void
   /** The centre poster came to rest (good moment to prefetch and announce). */
   onSettle?: (item: number) => void
   /** A poster was clicked/tapped. */
@@ -86,6 +88,8 @@ export interface EngineOptions {
   mode: GalleryMode
   restore?: GallerySnapshot | null
   reducedMotion: boolean
+  /** Hold the posters' pop-in until releaseIntro() (e.g. while the site intro plays). */
+  holdIntro?: boolean
   colors: {
     bg: [number, number, number]
     border: [number, number, number]
@@ -237,6 +241,7 @@ export class GalleryEngine {
   private prevCam: [number, number] = [0, 0]
   private lastGridCam: [number, number] = [0, 0]
   private introStarted = false
+  private introHeld = false
   private introDelays = new Map<number, number>()
   private introClock = 0
   private bornAt = performance.now()
@@ -292,6 +297,7 @@ export class GalleryEngine {
     this.cb = opts.callbacks
     this.colors = opts.colors
     this.reduced = opts.reducedMotion
+    this.introHeld = !!opts.holdIntro && !opts.reducedMotion
     this.items = opts.items
     this.n = opts.items.length
 
@@ -422,6 +428,13 @@ export class GalleryEngine {
     this.markers = markers
     this.controls = controls ?? null
     this.markerMeta = new WeakMap()
+    this.wake()
+  }
+
+  /** Let the posters pop in (if they were held back with holdIntro). */
+  releaseIntro() {
+    if (!this.introHeld) return
+    this.introHeld = false
     this.wake()
   }
 
@@ -955,11 +968,12 @@ export class GalleryEngine {
       : hit
         ? 'pointer'
         : 'grab'
-    this.setHover(hit?.key ?? null)
+    this.setHover(hit?.key ?? null, hit?.item ?? -1)
   }
 
-  private setHover(key: string | null) {
+  private setHover(key: string | null, item = -1) {
     if (key === this.hoverKey) return
+    this.cb.onHoverChange?.(key ? item : -1)
     if (this.hoverKey) {
       this.hoverPrevKey = this.hoverKey
       this.hoverPrevAmt.set(this.hoverAmt.value)
@@ -1495,7 +1509,7 @@ export class GalleryEngine {
       speed > 1 ||
       changed ||
       this.textures.hasUploads ||
-      !this.introStarted ||
+      (!this.introStarted && !this.introHeld) ||
       this.introDelays.size > 0
     if (keepGoing) {
       this.raf = requestAnimationFrame(this.tick)
@@ -1523,7 +1537,7 @@ export class GalleryEngine {
   }
 
   private startIntroWhenReady() {
-    if (this.introStarted) return
+    if (this.introStarted || this.introHeld) return
     // Pop the wall in once the centre poster is there (or after a short wait).
     const ready = !!this.textures.get(this.centerOrFeatured())
     const waited = performance.now() - this.bornAt > 900

@@ -1,16 +1,19 @@
 import Footer from '@/components/navigation/Footer'
+import Intro from '@/components/intro/Intro'
+import IntroScript from '@/components/intro/IntroScript'
 import ThemeColor from '@/components/layout/ThemeColor'
 import Header from '@/components/navigation/Header'
 import clsx from 'clsx'
 import type { Metadata } from 'next'
-import { Bricolage_Grotesque, Geist_Mono } from 'next/font/google'
+import { Geist_Mono, Instrument_Sans } from 'next/font/google'
 import './globals.css'
 import { Providers } from './providers'
 
-// Display and text: a grotesque with a bit of mischief (variable width + optical size).
-const sans = Bricolage_Grotesque({
+// Text and headlines: a calm, modern grotesque with a width axis, so
+// headlines can go condensed like a flyer (`font-condensed`).
+const sans = Instrument_Sans({
   subsets: ['latin'],
-  axes: ['opsz', 'wdth'],
+  axes: ['wdth'],
   variable: '--font-sans',
 })
 
@@ -41,7 +44,12 @@ export default function RootLayout({
       data-scroll-behavior='smooth'
       suppressHydrationWarning
     >
+      <head>
+        {/* Decides before the first paint whether the intro plays. */}
+        <IntroScript />
+      </head>
       <body>
+        <Intro />
         <Providers>
           <ThemeColor />
           <Header />

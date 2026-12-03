@@ -75,7 +75,7 @@ export default async function Home() {
             fill
             priority
             fetchPriority='high'
-            sizes='(max-height: 500px) 28vh, (max-width: 640px) 50vw, 330px'
+            sizes='(max-height: 500px) 28vh, (max-width: 640px) 50vw, (max-width: 1023px) 330px, 420px'
             className='object-cover'
           />
         </Link>

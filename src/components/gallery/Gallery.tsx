@@ -13,8 +13,9 @@ import {
 } from './engine'
 import FallbackGrid from './FallbackGrid'
 import { paintSpecial, type SpecialKind } from './specials'
+import { GALLERY_STORAGE_KEY, useGalleryView } from './viewStore'
 
-const STORAGE_KEY = 'ebc:gallery:v3'
+const STORAGE_KEY = GALLERY_STORAGE_KEY
 
 interface Saved {
   seed: number
@@ -106,14 +107,12 @@ export default function Gallery({ items, featured }: Props) {
   const [seed] = useState(
     () => saved?.seed ?? Math.floor(Math.random() * 2 ** 31),
   )
-  const [mode, setMode] = useState<GalleryMode>(() => {
-    const view = new URLSearchParams(location.search).get('view')
-    if (view === 'date') return 'row'
-    if (view === 'shuffle') return 'grid'
-    return saved?.snapshot.mode ?? 'grid'
-  })
+  // Shuffle / By date lives in the header; both read this shared store.
+  const mode: GalleryMode = useGalleryView()
+  const [initialMode] = useState(mode)
   const [webgl, setWebgl] = useState(hasWebGL2)
   const [center, setCenter] = useState(featured)
+  const [hovered, setHovered] = useState(-1)
   const [announced, setAnnounced] = useState('')
   const [ready, setReady] = useState(false)
   const [hint, setHint] = useState(() => !saved)
@@ -149,9 +148,13 @@ export default function Gallery({ items, featured }: Props) {
         mode: live.current.mode,
         restore: lastSnapshot.current,
         reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        // While the first-visit logo intro covers the page, keep the posters
+        // back; they pop in as the purple irises out.
+        holdIntro: document.documentElement.dataset.intro === 'play',
         colors: readColors(),
         callbacks: {
           onCenterChange: (item) => setCenter(item),
+          onHoverChange: (item) => setHovered(item),
           onSettle: (item) => {
             const it = live.current.items[item]
             if (it.href.startsWith('/')) live.current.router.prefetch(it.href)
@@ -215,14 +218,19 @@ export default function Gallery({ items, featured }: Props) {
     }
     window.addEventListener('pagehide', save)
 
-    // Follow light/dark switches.
+    // Follow light/dark switches, and the logo intro starting to leave.
+    const root = document.documentElement
+    let theme = root.dataset.theme
     const themeObserver = new MutationObserver(() => {
+      if (root.dataset.intro !== 'play') engine.releaseIntro()
+      if (root.dataset.theme === theme) return
+      theme = root.dataset.theme
       engine.setColors(readColors())
       paint()
     })
     themeObserver.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['class', 'data-theme', 'style'],
+      attributeFilter: ['class', 'data-theme', 'style', 'data-intro'],
     })
 
     // Keyboard users tabbing through the (visually hidden) index:
@@ -265,17 +273,18 @@ export default function Gallery({ items, featured }: Props) {
     engineRef.current?.refresh()
   }, [hint, ready])
 
-  const choose = (next: GalleryMode) => {
-    setMode(next)
-    setHint(false)
-    engineRef.current?.setMode(next)
+  // The header switch changed the view: rearrange the wall and keep the URL shareable.
+  useEffect(() => {
+    engineRef.current?.setMode(mode)
+    if (mode !== initialMode) queueMicrotask(() => setHint(false))
     const url = new URL(location.href)
-    if (next === 'row') url.searchParams.set('view', 'date')
+    if (mode === 'row') url.searchParams.set('view', 'date')
     else url.searchParams.delete('view')
-    history.replaceState(history.state, '', url)
-  }
+    if (url.href !== location.href) history.replaceState(history.state, '', url)
+  }, [mode, initialMode])
 
-  const current = items[center]
+  // On desktop the caption follows the poster under the mouse.
+  const current = items[hovered >= 0 ? hovered : center]
   const specials = items
     .map((item, i) => ({ item, i }))
     .filter(
@@ -285,9 +294,7 @@ export default function Gallery({ items, featured }: Props) {
 
   if (!webgl) {
     return (
-      <FallbackGrid items={items} featured={featured} seed={seed} mode={mode}>
-        <SortSwitch mode={mode} onChoose={choose} />
-      </FallbackGrid>
+      <FallbackGrid items={items} featured={featured} seed={seed} mode={mode} />
     )
   }
 
@@ -388,7 +395,6 @@ export default function Gallery({ items, featured }: Props) {
           </p>
         )}
         {current && <Caption item={current} />}
-        <SortSwitch mode={mode} onChoose={choose} />
       </div>
     </div>
   )
@@ -421,48 +427,5 @@ function Caption({ item }: { item: GalleryItem }) {
         {external ? '↗' : '→'}
       </span>
     </Link>
-  )
-}
-
-function SortSwitch({
-  mode,
-  onChoose,
-}: {
-  mode: GalleryMode
-  onChoose: (mode: GalleryMode) => void
-}) {
-  const options: { value: GalleryMode; label: string }[] = [
-    { value: 'grid', label: 'Shuffle' },
-    { value: 'row', label: 'By date' },
-  ]
-  return (
-    <div
-      role='group'
-      aria-label='Sort flyers'
-      data-gallery-ui
-      className='glass pointer-events-auto relative grid grid-cols-2 rounded-full border border-ink/10 p-1 shadow-[0_10px_30px_-12px_rgb(0_0_0/0.3)]'
-    >
-      <span
-        aria-hidden
-        className={clsx(
-          'absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-ink transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]',
-          mode === 'row' && 'translate-x-full',
-        )}
-      />
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type='button'
-          aria-pressed={mode === o.value}
-          onClick={() => onChoose(o.value)}
-          className={clsx(
-            'relative min-h-11 cursor-pointer rounded-full px-5 text-[15px] font-medium transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-            mode === o.value ? 'text-paper' : 'text-ink hover:text-accent',
-          )}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
   )
 }

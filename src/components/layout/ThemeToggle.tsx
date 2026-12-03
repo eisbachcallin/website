@@ -24,14 +24,14 @@ export default function ThemeToggle({ className }: { className?: string }) {
       aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
       title={dark ? 'Light mode' : 'Dark mode'}
       className={clsx(
-        'group grid size-10 cursor-pointer place-items-center rounded-full text-ink transition-colors hover:bg-ink/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+        'group grid size-8 cursor-pointer place-items-center rounded-full text-ink transition-colors hover:bg-ink/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
         className,
       )}
     >
       <svg
         viewBox='0 0 24 24'
         aria-hidden
-        className='size-5 transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:rotate-[24deg] group-active:scale-90'
+        className='size-[18px] transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:rotate-[24deg] group-active:scale-90'
       >
         {dark ? (
           // Sun

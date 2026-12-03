@@ -45,7 +45,7 @@
 }
 
 @layer utilities {
-  /* Bricolage Grotesque's width axis: poster-ish condensed headlines. */
+  /* Instrument Sans' width axis: poster-ish condensed headlines. */
   .font-condensed {
     font-stretch: 78%;
   }
@@ -63,8 +63,8 @@
 @layer components {
   .gallery-stage {
     /* Space taken by the floating header above and the controls below. */
-    --g-top: 4.5rem;
-    --g-bottom: calc(6.5rem + env(safe-area-inset-bottom));
+    --g-top: 4rem;
+    --g-bottom: calc(4.25rem + env(safe-area-inset-bottom));
   }
 
   /* The centre poster. The gallery measures it to size every other poster. */
@@ -78,6 +78,16 @@
     );
     aspect-ratio: 1 / 1.4142;
     transform: translate(-50%, -50%);
+  }
+
+  /* Desktop: bigger posters. */
+  @media (min-width: 1024px) {
+    .gallery-anchor {
+      width: min(
+        420px,
+        calc((100dvh - var(--g-top) - var(--g-bottom)) * 0.68 / 1.4142)
+      );
+    }
   }
 
   .gallery-controls {
@@ -144,4 +154,109 @@ body:has(.gallery-stage) footer {
 /* The fallback grid already links every event; drop the hidden duplicate list. */
 .gallery-stage:has([data-gallery-fallback]) #gallery-index {
   display: none;
+}
+
+/* ───────────── Intro: first-load 3D logo (src/components/intro) ───────────── */
+/* Hidden unless the head script set html[data-intro]: JS on, first visit this
+   session, motion welcome. 'play' while it spins (scroll locked), 'leave'
+   while it irises out. Sizes come from inline vars set in Intro.tsx. */
+
+.intro {
+  display: none;
+}
+
+html[data-intro='play'] {
+  overflow: hidden;
+}
+
+html[data-intro] .intro {
+  --intro-size: min(70vmin, 520px);
+  --intro-neon: 57 255 20;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  /* vw, not inset: the scrollbar comes back on 'leave' without moving the logo. */
+  width: 100vw;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(
+    circle at 50% 50%,
+    #8a2be2 0%,
+    #5d16a6 40%,
+    #2b0656 100%
+  );
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+html[data-intro='leave'] .intro {
+  pointer-events: none;
+}
+
+.intro-stage {
+  position: relative;
+  width: var(--intro-size);
+  height: var(--intro-size);
+  filter: drop-shadow(0 0 2px rgb(var(--intro-neon) / 0.85))
+    drop-shadow(0 0 14px rgb(var(--intro-neon) / 0.45));
+}
+
+.intro-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+.intro-stage[data-gl] .intro-canvas {
+  opacity: 1;
+}
+
+.intro-stage[data-gl] .intro-flat {
+  visibility: hidden;
+}
+
+/* The flat stand-in: front and back outlines, tilted like the 3D camera. */
+.intro-flat {
+  position: absolute;
+  inset: calc(
+    var(--intro-size) * (var(--intro-units) - var(--intro-logo)) / 2 /
+      var(--intro-units)
+  );
+  transform: rotateX(calc(var(--intro-tilt) * -1));
+  transform-style: preserve-3d;
+}
+
+.intro-flat svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: rgb(var(--intro-neon));
+  stroke-width: 2px;
+  stroke-linejoin: round;
+}
+
+.intro-flat path {
+  vector-effect: non-scaling-stroke;
+}
+
+.intro-front {
+  transform: translateZ(
+    calc(var(--intro-size) * var(--intro-depth) / 2 / var(--intro-units))
+  );
+}
+
+.intro-back {
+  transform: translateZ(
+    calc(var(--intro-size) * var(--intro-depth) / -2 / var(--intro-units))
+  );
+  opacity: 0.35;
 }
