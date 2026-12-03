@@ -1,5 +1,6 @@
 'use client'
 
+import { useMotionPaused } from '@/lib/motion'
 import clsx from 'clsx'
 import Image from 'next/image'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -42,6 +43,8 @@ export default function DancingClown({ className }: { className?: string }) {
     () => window.matchMedia(REDUCED).matches,
     () => false,
   )
+  /** Motion paused: the clown stands still (clown/stage.ts) and pokes do nothing. */
+  const paused = useMotionPaused()
 
   useEffect(() => {
     const host = hostRef.current
@@ -100,15 +103,22 @@ export default function DancingClown({ className }: { className?: string }) {
           ready && 'opacity-0',
         )}
       >
-        <span className='block size-full rounded-full bg-[#ff3b30] shadow-[inset_-4px_-5px_0_rgb(0_0_0/0.14)] motion-safe:animate-bounce' />
+        <span
+          className={clsx(
+            'block size-full rounded-full bg-[#ff3b30] shadow-[inset_-4px_-5px_0_rgb(0_0_0/0.14)]',
+            !paused && 'motion-safe:animate-bounce',
+          )}
+        />
       </span>
 
       <button
         type='button'
         aria-label={
-          reduced
-            ? 'A clown standing on the dance floor. Poke it to say hi.'
-            : 'A clown dancing. Poke it for a spin.'
+          paused
+            ? 'A clown on the dance floor, holding still while motion is paused.'
+            : reduced
+              ? 'A clown standing on the dance floor. Poke it to say hi.'
+              : 'A clown dancing. Poke it for a spin.'
         }
         onClick={() => {
           stageRef.current?.poke()
@@ -127,7 +137,7 @@ export default function DancingClown({ className }: { className?: string }) {
         className={clsx(
           'pointer-events-none absolute left-0 top-0 inline-flex rotate-[-4deg] rounded-full border border-ink/10 bg-surface px-3 py-1 text-sm font-medium text-muted shadow-sm transition duration-500 sm:left-4 sm:top-6',
           bounce,
-          ready && !poked
+          ready && !poked && !paused
             ? 'scale-100 opacity-100'
             : 'scale-75 opacity-0 motion-reduce:scale-100',
         )}

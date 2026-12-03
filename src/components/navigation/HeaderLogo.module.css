@@ -1,8 +1,13 @@
 /* The logo in the top-left corner. At rest it is a flat badge: the logo in ink
    on a surface disc, so it reads over the flyers. Every now and then (and on
-   hover) it turns into a coin — front, back and a rim of thin strips around
-   the outer ring — and makes one full turn around its vertical axis.
-   HeaderLogo.tsx sets [data-spin] for one turn and removes it at the end.
+   hover) it cross-fades into a neon wireframe of itself, the intro's look,
+   drawn straight on the page, which makes one full turn and fades back. That
+   turn is drawn by three.js (logoWire.ts) on a canvas in .wire; HeaderLogo.tsx
+   sets [data-wire] for it and drives --wire (0 flat, 1 wireframe).
+
+   Without WebGL it turns as a coin instead — front, back and a rim of thin
+   strips around the outer ring — for which HeaderLogo.tsx sets [data-spin]
+   and removes it at the end.
 
    Everything inside .view is laid out 3× larger (a 120px coin, 15px thick)
    and scaled down to 40px: Chrome rasterises layers under a perspective at
@@ -125,4 +130,53 @@
   .logo[data-spin] .coin {
     animation: none;
   }
+}
+
+/* ── The wireframe turn ── */
+
+/* The flat logo (and its disc) fades out as the lines fade in over it, with
+   nothing behind them but the page. */
+
+.logo[data-wire] .view {
+  opacity: calc(1 - var(--wire, 0));
+}
+
+/* The canvas's stage: a 64px square on the logo's centre, room for the
+   turn's tilt and lift and the glow. The canvas draws the logo at 40px.
+   --wire-line is the lines' colour (read by HeaderLogo.tsx on each turn):
+   the intro's neon on dark paper; on light paper the neon would wash out,
+   so a deeper green, with a thin light halo that keeps it off busy flyers. */
+.wire {
+  --wire-line: #0b8c00;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+:global([data-theme='dark']) .wire {
+  --wire-line: #39ff14;
+}
+
+.logo[data-wire] .wire {
+  visibility: visible;
+  opacity: var(--wire, 0);
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 0.6px rgb(255 255 255 / 0.95))
+    drop-shadow(0 0 2.5px rgb(11 140 0 / 0.3));
+}
+
+:global([data-theme='dark']) .canvas {
+  filter: drop-shadow(0 0 0.75px rgb(57 255 20 / 0.7))
+    drop-shadow(0 0 3px rgb(57 255 20 / 0.35));
 }

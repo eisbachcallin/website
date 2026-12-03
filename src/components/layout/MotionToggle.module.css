@@ -1,0 +1,13 @@
+/* The button's icon and tooltip follow the attribute, so the right ones show
+   from the first frame, before React hydrates. */
+.whenPaused {
+  display: none;
+}
+
+:global(html[data-motion='paused']) .whenPaused {
+  display: inline;
+}
+
+:global(html[data-motion='paused']) .whenPlaying {
+  display: none;
+}

@@ -4,6 +4,8 @@
  *
  * It watches the page by itself: canvas size, theme colours, reduced motion,
  * the pointer, and whether it is on screen at all (no frames when hidden).
+ * While motion is paused (src/lib/motion.ts) it freezes mid-dance and draws
+ * no frames; played again, it dances on.
  */
 
 import {
@@ -13,6 +15,7 @@ import {
   Scene,
   WebGLRenderer,
 } from 'three'
+import { isMotionPaused, subscribeMotion } from '@/lib/motion'
 import { BPM, dance, idle, neutralPose } from './dance'
 import { createClown } from './rig'
 import type { Palette, RGB } from './rig'
@@ -103,12 +106,13 @@ export function createClownStage(
 
   const media = window.matchMedia(REDUCED)
   let reduced = media.matches
+  let paused = isMotionPaused()
   let onScreen = true
   let raf = 0
   let last = 0
   let time = 0
   let beat = 0
-  let entrance = reduced ? 1 : 0
+  let entrance = reduced || paused ? 1 : 0
   let pokeAt = -1
   let pokeDir = 1
   let ready = false
@@ -125,6 +129,11 @@ export function createClownStage(
     raf = requestAnimationFrame(frame)
     const dt = last ? Math.min((now - last) / 1000, 1 / 20) : 1 / 60
     last = now
+    step(dt)
+  }
+
+  /** Advance `dt` seconds and draw (0: just draw the pose it's in). */
+  function step(dt: number) {
     time += dt
 
     if (reduced) {
@@ -189,13 +198,18 @@ export function createClownStage(
   }
 
   function sync() {
-    const run = onScreen && document.visibilityState === 'visible'
+    const run = onScreen && !paused && document.visibilityState === 'visible'
     if (run && !raf) {
       last = 0
       raf = requestAnimationFrame(frame)
     } else if (!run && raf) {
       cancelAnimationFrame(raf)
       raf = 0
+    }
+    // Paused before the first frame: stand there, already popped in.
+    if (paused && !ready) {
+      entrance = 1
+      step(0)
     }
   }
 
@@ -233,9 +247,11 @@ export function createClownStage(
   }
   media.addEventListener('change', onMotion)
 
-  const themeObserver = new MutationObserver(() =>
-    clown.setPalette(readPalette()),
-  )
+  const themeObserver = new MutationObserver(() => {
+    clown.setPalette(readPalette())
+    // No frames coming (paused, off screen): show the new colours now.
+    if (!raf) renderer.render(scene, camera)
+  })
   themeObserver.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ['data-theme', 'class', 'style'],
@@ -262,11 +278,16 @@ export function createClownStage(
   }
   canvas.addEventListener('webglcontextlost', onContextLost)
 
+  const unsubscribeMotion = subscribeMotion(() => {
+    paused = isMotionPaused()
+    sync()
+  })
+
   sync()
 
   const api: ClownStage = {
     poke() {
-      if (pokeAt >= 0) return
+      if (pokeAt >= 0 || paused) return
       pokeAt = time
       pokeDir = lookX < -0.05 ? -1 : lookX > 0.05 ? 1 : pokeDir * -1
     },
@@ -278,6 +299,7 @@ export function createClownStage(
       themeObserver.disconnect()
       document.removeEventListener('visibilitychange', onVisibility)
       media.removeEventListener('change', onMotion)
+      unsubscribeMotion()
       window.removeEventListener('pointermove', onPointer)
       document.documentElement.removeEventListener('pointerleave', onLeave)
       canvas.removeEventListener('webglcontextlost', onContextLost)

@@ -1,5 +1,6 @@
 'use client'
 
+import { motionAllowed, subscribeMotion } from '@/lib/motion'
 import { type CSSProperties, useLayoutEffect, useRef } from 'react'
 import {
   DEPTH,
@@ -341,7 +342,13 @@ export default function Intro() {
     }
     raf = requestAnimationFrame(frame)
 
+    // Motion paused (or reduced) mid-play, e.g. from another tab: it's over.
+    const unsubscribeMotion = subscribeMotion(() => {
+      if (!torn && !motionAllowed()) finish()
+    })
+
     return () => {
+      unsubscribeMotion()
       // Unmounted mid-play (React's dev remount): queue it again.
       if (window.__ecIntro === 2) window.__ecIntro = 1
       teardown()

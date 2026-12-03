@@ -1,6 +1,7 @@
 'use client'
 
 import SortSwitch from '@/components/gallery/SortSwitch'
+import MotionToggle from '@/components/layout/MotionToggle'
 import ThemeToggle from '@/components/layout/ThemeToggle'
 import clsx from 'clsx'
 import Link from 'next/link'
@@ -25,7 +26,8 @@ const roundButton =
 /**
  * The logo in the top-left corner, a glass bar with the three pages at the
  * top centre (the same size on every page), and the display controls in the
- * bottom-left corner: the theme everywhere, the wall's order on the homepage.
+ * bottom-left corner: pause and the theme everywhere, the wall's order on the
+ * homepage.
  */
 export default function Header() {
   const pathname = usePathname()
@@ -71,21 +73,26 @@ export default function Header() {
         </nav>
       </header>
 
-      {/* A little stack, the theme in the corner on every page. On the
-          homepage on phones and tablets the flyer caption spans the bottom,
-          so there it sits just above the caption. */}
+      {/* A little stack in the bottom-left corner: the wall's order (on the
+          homepage), pause, and the theme at the bottom. On the homepage on
+          phones and tablets the flyer caption spans the bottom, so there it
+          sits just above the caption. On the other pages on phones, pause
+          and theme sit side by side instead, low in the corner, so they
+          cover less of the page scrolling under them (an event page's
+          ticket date). */}
       <div
         role='group'
         aria-label='Display'
         data-display-controls
         className={clsx(
-          'fixed left-[max(0.75rem,env(safe-area-inset-left))] z-30 flex flex-col gap-2 sm:left-[max(1.25rem,env(safe-area-inset-left))]',
+          'fixed left-[max(0.75rem,env(safe-area-inset-left))] z-30 flex gap-2 sm:left-[max(1.25rem,env(safe-area-inset-left))]',
           home
-            ? 'bottom-[calc(max(0.875rem,env(safe-area-inset-bottom))+3rem)] lg:bottom-[max(0.875rem,env(safe-area-inset-bottom))]'
-            : 'bottom-[max(0.875rem,env(safe-area-inset-bottom))]',
+            ? 'bottom-[calc(max(0.875rem,env(safe-area-inset-bottom))+3rem)] flex-col lg:bottom-[max(0.875rem,env(safe-area-inset-bottom))]'
+            : 'bottom-[max(0.875rem,env(safe-area-inset-bottom))] flex-row sm:flex-col',
         )}
       >
         {home && <SortSwitch className={roundButton} />}
+        <MotionToggle className={roundButton} />
         <ThemeToggle className={roundButton} />
       </div>
     </>
