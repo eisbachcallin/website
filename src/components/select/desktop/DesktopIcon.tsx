@@ -1,59 +1,126 @@
+'use client'
+
 import clsx from 'clsx'
-import type { Ref } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import {
+  useRef,
+  type FocusEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  type Ref,
+} from 'react'
+import { PixelIcon, type IconName } from './icons'
 import styles from './win98.module.css'
 
-/** 32×32 pixel art: a little window with the purple select screen and a figure on it. */
-function ProgramIcon() {
+interface IconProps {
+  icon: IconName
+  /** The name under the picture (and the accessible name). */
+  label: ReactNode
+  /** The tooltip. */
+  title: string
+  selected: boolean
+  onSelect(): void
+  className?: string
+}
+
+/**
+ * Desktop icons open like on Windows: a mouse click selects, a double
+ * click opens; Enter (or Space) opens; a tap opens straight away.
+ */
+function usePress(open: () => void, select: () => void) {
+  const pointer = useRef('')
+  return {
+    onPointerDown(e: PointerEvent) {
+      pointer.current = e.pointerType
+    },
+    /** Tabbing (or arrowing) onto an icon selects it, like on Windows. */
+    onFocus(e: FocusEvent) {
+      if (e.currentTarget.matches(':focus-visible')) select()
+    },
+    /** This click opens: from the keyboard, a finger or a pen. */
+    opens(e: MouseEvent) {
+      return e.detail === 0 || pointer.current !== 'mouse'
+    },
+    onDoubleClick() {
+      // A finger's first tap has opened it already.
+      if (pointer.current === 'mouse') open()
+    },
+  }
+}
+
+function Face({ icon, label }: Pick<IconProps, 'icon' | 'label'>) {
   return (
-    <svg
-      aria-hidden
-      viewBox='0 0 32 32'
-      width={40}
-      height={40}
-      shapeRendering='crispEdges'
-    >
-      <rect x='1' y='3' width='30' height='26' fill='#0a0a0a' />
-      <rect x='1' y='3' width='29' height='25' fill='#ffffff' />
-      <rect x='2' y='4' width='28' height='24' fill='#c0c0c0' />
-      <rect x='3' y='5' width='26' height='4' fill='#000080' />
-      <rect x='16' y='5' width='13' height='4' fill='#1084d0' />
-      <rect x='25' y='6' width='3' height='2' fill='#c0c0c0' />
-      <rect x='3' y='10' width='26' height='17' fill='#2a0761' />
-      <rect x='3' y='22' width='26' height='5' fill='#4b1c9e' />
-      <rect x='7' y='24' width='18' height='1' fill='#ff4fd8' />
-      {/* The figure under its spotlight. */}
-      <rect x='14' y='12' width='4' height='4' fill='#ffd8a8' />
-      <rect x='13' y='16' width='6' height='5' fill='#ff4fd8' />
-      <rect x='13' y='21' width='2' height='2' fill='#5ff2ff' />
-      <rect x='17' y='21' width='2' height='2' fill='#5ff2ff' />
-      <rect x='5' y='17' width='2' height='3' fill='#5ff2ff' />
-      <rect x='25' y='17' width='2' height='3' fill='#5ff2ff' />
-    </svg>
+    <>
+      <PixelIcon name={icon} className={styles.iconPicture} />
+      <span className={styles.iconLabel}>{label}</span>
+    </>
   )
 }
 
-/** A closed window's desktop icon: one click (or Enter) opens it again. */
-export default function DesktopIcon({
+/** A program on the desktop: opens (or brings back) its window. */
+export function DesktopIcon({
+  icon,
   label,
+  title,
+  selected,
+  onSelect,
   onOpen,
   className,
   ref,
-}: {
-  label: string
-  onOpen(): void
-  className?: string
-  ref?: Ref<HTMLButtonElement>
-}) {
+}: IconProps & { onOpen(): void; ref?: Ref<HTMLButtonElement> }) {
+  const press = usePress(onOpen, onSelect)
   return (
     <button
       ref={ref}
       type='button'
-      onClick={onOpen}
-      title={`Open ${label}`}
+      title={title}
+      data-desktop-icon=''
+      data-selected={selected || undefined}
+      onPointerDown={press.onPointerDown}
+      onFocus={press.onFocus}
+      onClick={(e) => (press.opens(e) ? onOpen() : onSelect())}
+      onDoubleClick={press.onDoubleClick}
       className={clsx(styles.chrome, styles.icon, className)}
     >
-      <ProgramIcon />
-      <span className={styles.iconLabel}>{label}</span>
+      <Face icon={icon} label={label} />
     </button>
+  )
+}
+
+/** A shortcut to another page: a real link (new tab with ⌘/Ctrl). */
+export function DesktopLink({
+  icon,
+  label,
+  title,
+  selected,
+  onSelect,
+  href,
+  className,
+}: IconProps & { href: string }) {
+  const router = useRouter()
+  const press = usePress(() => router.push(href), onSelect)
+  return (
+    <Link
+      href={href}
+      title={title}
+      data-desktop-icon=''
+      data-selected={selected || undefined}
+      onPointerDown={press.onPointerDown}
+      onFocus={press.onFocus}
+      onClick={(e) => {
+        // ⌘/Ctrl/Shift-click: a new tab or window, as usual.
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+        if (press.opens(e)) return
+        e.preventDefault()
+        onSelect()
+      }}
+      onDoubleClick={press.onDoubleClick}
+      draggable={false}
+      className={clsx(styles.chrome, styles.icon, className)}
+    >
+      <Face icon={icon} label={label} />
+    </Link>
   )
 }

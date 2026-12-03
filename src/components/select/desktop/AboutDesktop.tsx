@@ -3,21 +3,23 @@
 import { OPEN_RESIDENTS } from '@/components/buddy/store'
 import type { Resident } from '@/config/residents'
 import clsx from 'clsx'
-import Link from 'next/link'
 import {
   useCallback,
   useEffect,
   useRef,
   useState,
   useSyncExternalStore,
+  type KeyboardEvent,
 } from 'react'
+import { flushSync } from 'react-dom'
 import { selectFonts } from '../fonts'
 import ResidentSelect from '../ResidentSelect'
 import styles from './desktop.module.css'
-import DesktopIcon from './DesktopIcon'
+import { DesktopIcon, DesktopLink } from './DesktopIcon'
 import Win98Window, { type WindowPlace } from './Win98Window'
 
 type WinId = 'select' | 'urgent'
+type IconId = WinId | 'gallery' | 'camp'
 
 interface WinState {
   /** Where it was dragged to (desktop). */
@@ -78,12 +80,68 @@ function subscribeDesktop(onChange: () => void) {
   return () => media.removeEventListener('change', onChange)
 }
 
+const ARROWS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+}
+
+/** Arrow keys move between the desktop icons, by where they stand. */
+function onIconsKeyDown(e: KeyboardEvent<HTMLElement>) {
+  const dir = ARROWS[e.key]
+  const from = (e.target as Element).closest('[data-desktop-icon]')
+  // With a modifier it's the browser's (⌘/Alt+← is Back).
+  if (!dir || !from || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
+  const a = from.getBoundingClientRect()
+  let best: HTMLElement | null = null
+  let bestScore = Infinity
+  for (const el of e.currentTarget.querySelectorAll<HTMLElement>(
+    '[data-desktop-icon]',
+  )) {
+    if (el === from) continue
+    const b = el.getBoundingClientRect()
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2)
+    const dy = b.top + b.height / 2 - (a.top + a.height / 2)
+    // Ahead in that direction; nearest, and best in line.
+    const ahead = dx * dir[0] + dy * dir[1]
+    if (ahead < 4) continue
+    const score = ahead + 2 * Math.abs(dir[0] ? dy : dx)
+    if (score < bestScore) {
+      best = el
+      bestScore = score
+    }
+  }
+  if (!best) return
+  e.preventDefault()
+  best.focus()
+}
+
+/** Bring a window's keyboard focus in, once it's (back) on screen. */
+function focusWindow(id: WinId) {
+  requestAnimationFrame(() =>
+    document.getElementById(`win-${id}`)?.closest('section')?.focus(),
+  )
+}
+
 /**
- * The about page's windows: the resident select in a classic Windows
- * window, plus the flyer's little "Urgent" window. Drag them by the title
- * bar; _ rolls one up to its title bar, □ makes the select (nearly) full
- * screen, × closes it to a desktop icon. Phones get them full width in the
- * page, not draggable.
+ * A window was closed: focus goes to its icon, or (phones, the icons behind
+ * the open select) to the window still open.
+ */
+function focusIcon(icon: HTMLElement | null, otherwise: WinId) {
+  if (icon && !icon.closest('[inert]')) icon.focus()
+  else focusWindow(otherwise)
+}
+
+/**
+ * The about page as a little desktop: the resident select in a classic
+ * Windows window, the flyer's "Urgent" window, and desktop icons that are
+ * always there: Residents.exe and Rave.exe open (or bring back) their
+ * windows, Gallery and Camp go to those pages. Drag the windows by the
+ * title bar; _ rolls one up to its title bar, □ makes the select (nearly)
+ * full screen, × closes it to its icon. Phones get them full width in the
+ * page, not draggable, and the icons on the desktop behind the select:
+ * they show (and take focus) once it's rolled up or closed.
  */
 export default function AboutDesktop({ residents }: { residents: Resident[] }) {
   const state = useSyncExternalStore(subscribeWins, readWins, () => INITIAL)
@@ -94,8 +152,10 @@ export default function AboutDesktop({ residents }: { residents: Resident[] }) {
   )
   // Stacking order, last on top. The Urgent note starts on top, like on the flyer.
   const [order, setOrder] = useState<WinId[]>(['select', 'urgent'])
-  const iconRef = useRef<HTMLButtonElement>(null)
-  const focusNext = useRef<'icon' | 'select' | null>(null)
+  const residentsIcon = useRef<HTMLButtonElement>(null)
+  const raveIcon = useRef<HTMLButtonElement>(null)
+  /** The desktop icon picked with one click (Windows' selection). */
+  const [selected, setSelected] = useState<IconId | null>(null)
 
   const front = useCallback((id: WinId) => {
     setOrder((o) =>
@@ -113,6 +173,28 @@ export default function AboutDesktop({ residents }: { residents: Resident[] }) {
 
   const select = state.select
   const urgent = state.urgent
+
+  /** An icon opens its window: back from closed or rolled up, in front, focused. */
+  const openWin = useCallback(
+    (id: WinId) => {
+      const s = readWins()[id]
+      if (s.closed || s.min) updateWin(id, { closed: false, min: false })
+      front(id)
+      focusWindow(id)
+    },
+    [front],
+  )
+
+  // A click anywhere else drops the icon selection.
+  useEffect(() => {
+    if (!selected) return
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target as Element).closest?.('[data-desktop-icon]'))
+        setSelected(null)
+    }
+    document.addEventListener('pointerdown', onDown)
+    return () => document.removeEventListener('pointerdown', onDown)
+  }, [selected])
 
   /** Who the select starts on when it opens again (the buddy's resident). */
   const [startId, setStartId] = useState<string>()
@@ -142,31 +224,63 @@ export default function AboutDesktop({ residents }: { residents: Resident[] }) {
     }
   }, [front])
 
-  // Keyboard focus follows a window closing to its icon and back.
-  useEffect(() => {
-    if (focusNext.current === 'icon' && select.closed) iconRef.current?.focus()
-    if (focusNext.current === 'select' && !select.closed)
-      document.getElementById('win-select')?.closest('section')?.focus()
-    focusNext.current = null
-  }, [select.closed])
-
   const z = (id: WinId) => 10 + order.indexOf(id)
   const top = order[order.length - 1]
+  /** Phones: the open select covers the icons (desktop.module.css). */
+  const iconsCovered = !desktop && !select.closed && !select.min
 
   return (
     <div className={clsx(selectFonts, styles.windows)}>
-      {select.closed ? (
+      <div
+        role='group'
+        aria-label='Desktop'
+        onKeyDown={onIconsKeyDown}
+        inert={iconsCovered}
+        className={styles.icons}
+      >
         <DesktopIcon
-          ref={iconRef}
-          label='Residents.exe'
-          className={styles.icon}
-          onOpen={() => {
-            focusNext.current = 'select'
-            updateWin('select', { closed: false, min: false })
-            front('select')
-          }}
+          ref={residentsIcon}
+          icon='residents'
+          label={
+            <>
+              Residents
+              <wbr />
+              .exe
+            </>
+          }
+          title='The resident select'
+          selected={selected === 'select'}
+          onSelect={() => setSelected('select')}
+          onOpen={() => openWin('select')}
         />
-      ) : (
+        <DesktopIcon
+          ref={raveIcon}
+          icon='rave'
+          label='Rave.exe'
+          title='I WANT TO RAVE!'
+          selected={selected === 'urgent'}
+          onSelect={() => setSelected('urgent')}
+          onOpen={() => openWin('urgent')}
+        />
+        <DesktopLink
+          icon='gallery'
+          label='Gallery'
+          title='All our flyers'
+          href='/'
+          selected={selected === 'gallery'}
+          onSelect={() => setSelected('gallery')}
+        />
+        <DesktopLink
+          icon='camp'
+          label='Camp'
+          title='Eisbach Callin Camp'
+          href='/camp'
+          selected={selected === 'camp'}
+          onSelect={() => setSelected('camp')}
+        />
+      </div>
+
+      {!select.closed && (
         <Win98Window
           title='Resident Select'
           titleId='win-select'
@@ -186,8 +300,12 @@ export default function AboutDesktop({ residents }: { residents: Resident[] }) {
               : undefined
           }
           onClose={() => {
-            focusNext.current = 'icon'
-            updateWin('select', { closed: true, min: false, max: false })
+            // Closed to its icon: keyboard focus goes there too (on phones
+            // once the icons are out from behind it).
+            flushSync(() =>
+              updateWin('select', { closed: true, min: false, max: false }),
+            )
+            focusIcon(residentsIcon.current, 'urgent')
           }}
           onActivate={() => front('select')}
           className={styles.selectWin}
@@ -207,20 +325,23 @@ export default function AboutDesktop({ residents }: { residents: Resident[] }) {
           onPlace={placeUrgent}
           minimized={!!urgent.min}
           onMinimize={() => updateWin('urgent', { min: !urgent.min })}
-          onClose={() => updateWin('urgent', { closed: true })}
+          onClose={() => {
+            flushSync(() => updateWin('urgent', { closed: true }))
+            focusIcon(raveIcon.current, 'select')
+          }}
           onActivate={() => front('urgent')}
           className={styles.urgentWin}
           style={{ zIndex: z('urgent') }}
         >
           <div className={styles.checker}>
-            <Link href='/' className={styles.rave}>
-              <span className={styles.raveBlock}>
-                <span className={styles.raveText}>I WANT TO RAVE!</span>
-              </span>
-              <span className={styles.raveHint}>
-                take me to the flyers <span aria-hidden>→</span>
-              </span>
-            </Link>
+            {/* Blinks, like on the flyer (not while motion is paused: the
+                pause button is how to stop it). Music on hover comes later:
+                it hooks in on this element (data-hover-music), nothing plays
+                yet, and it may only play while soundAllowed() says so
+                (src/lib/motion.ts). */}
+            <p className={styles.rave} data-hover-music=''>
+              <span className={styles.raveText}>I WANT TO RAVE!</span>
+            </p>
           </div>
         </Win98Window>
       )}

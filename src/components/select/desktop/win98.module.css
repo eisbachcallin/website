@@ -88,10 +88,11 @@
 .title {
   flex: 1;
   min-width: 0;
+  /* (For the ellipsis.) Tall enough for the descenders: g, y, p, j. */
   overflow: hidden;
   font-size: 15px;
   font-weight: 400;
-  line-height: 1;
+  line-height: 22px;
   letter-spacing: 0.01em;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -217,43 +218,58 @@
 
 /* ───────────── Desktop icons ───────────── */
 
+/* A picture and its name; selected, both turn navy (DesktopIcon.tsx). The
+   width is the layout's (desktop.module.css). */
 .icon {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  width: 92px;
-  padding: 4px 2px;
+  gap: 3px;
+  min-width: 0;
+  padding: 2px 0 4px;
   color: rgb(var(--c-ink));
+  text-decoration: none;
   background: none;
-  cursor: pointer;
+  cursor: default;
   -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.icon svg {
-  image-rendering: pixelated;
+.iconPicture {
+  display: block;
+  flex: none;
+}
+
+/* The classic navy dither over a selected icon's picture. */
+.iconPicture [data-dither] {
+  display: none;
+}
+
+.icon[data-selected] .iconPicture [data-dither] {
+  display: inline;
 }
 
 .iconLabel {
+  max-width: 100%;
   padding: 1px 3px;
   font-family: Tahoma, Verdana, 'Segoe UI', Geneva, sans-serif;
   font-size: 12px;
-  line-height: 1.25;
+  line-height: 15px;
   text-align: center;
-  word-break: break-word;
 }
 
-.icon:hover .iconLabel,
-.icon:focus-visible .iconLabel {
+.icon[data-selected] .iconLabel {
   color: #fff;
-  background: var(--w-title-a, #000080);
+  background: #000080;
 }
 
 .icon:focus-visible {
   outline: none;
 }
 
+/* The dotted focus rectangle round the name. */
 .icon:focus-visible .iconLabel {
   outline: 1px dotted rgb(var(--c-ink));
   outline-offset: 1px;

@@ -7,6 +7,7 @@ import {
   subscribeBuddy,
 } from '@/components/buddy/store'
 import type { Resident } from '@/config/residents'
+import { motionAllowed, useMotionAllowed, useMotionPaused } from '@/lib/motion'
 import clsx from 'clsx'
 import {
   useCallback,
@@ -152,11 +153,16 @@ export default function ResidentSelect({
     n: number
   } | null>(null)
   const [live, setLive] = useState('')
+  // The OS setting is baked into the characters (a change rebuilds the
+  // stage); pausing motion is followed live, by the stage itself too.
   const reduced = useSyncExternalStore(
     subscribeReduced,
     () => window.matchMedia(REDUCED).matches,
     () => false,
   )
+  const motion = useMotionAllowed()
+  /** Paused motion silences the select too; its own mute stays as it was. */
+  const paused = useMotionPaused()
   const muted = useSyncExternalStore(subscribeMuted, readMuted, () => false)
   const buddy = useSyncExternalStore(subscribeBuddy, readBuddy, () => null)
 
@@ -211,11 +217,12 @@ export default function ResidentSelect({
         pending.current = null
         chooseBuddy(r.id, r.name)
       },
-      reduced ? 0 : BUDDY_AFTER,
+      // (Read now, not a dependency: a new select() would rebuild the stage.)
+      motionAllowed() ? BUDDY_AFTER : 0,
     )
     window.clearTimeout(bannerTimer.current)
     bannerTimer.current = window.setTimeout(() => setBanner(null), BANNER_FOR)
-  }, [ordered, reduced, unlock])
+  }, [ordered, unlock])
 
   // Sound: silent until the first interaction; mute is remembered.
   useEffect(() => {
@@ -406,7 +413,7 @@ export default function ResidentSelect({
       )}
     >
       {/* The blink stays mounted (the nudge restarts on each use), so both arrows blink in step. */}
-      <span className={clsx('block', !reduced && styles.blink)}>
+      <span className={clsx('block', motion && styles.blink)}>
         <span
           key={nudge?.dir === dir ? nudge.n : 0}
           className={clsx(
@@ -473,7 +480,7 @@ export default function ResidentSelect({
                   <h3
                     id='select-name'
                     key={resident.id}
-                    className={clsx(!reduced && styles.namePop)}
+                    className={clsx(motion && styles.namePop)}
                   >
                     <span className='sr-only'>{resident.name}</span>
                     <span aria-hidden>
@@ -522,7 +529,7 @@ export default function ResidentSelect({
                 aria-hidden
                 className={clsx(
                   styles.tech,
-                  !reduced && styles.blink,
+                  motion && styles.blink,
                   'pointer-events-none absolute inset-x-0 top-[40%] z-[2] text-center text-xs',
                 )}
               >
@@ -568,7 +575,7 @@ export default function ResidentSelect({
         >
           <div
             key={resident.id}
-            className={clsx(styles.infoInner, !reduced && styles.wipe)}
+            className={clsx(styles.infoInner, motion && styles.wipe)}
           >
             <div
               className={clsx(
@@ -593,7 +600,7 @@ export default function ResidentSelect({
                 </span>
               </p>
               <div className='shrink-0'>
-                <StatBars stats={resident.stats} animate={!reduced} />
+                <StatBars stats={resident.stats} animate={motion} />
               </div>
               <div
                 tabIndex={0}
@@ -618,11 +625,20 @@ export default function ResidentSelect({
 
       {/* A classic status bar: the sound, and how to play. */}
       <div className={styles.status}>
+        {/* While motion and sound are paused (the site's button) it shows
+            off and can't be switched; its own setting is kept for after. */}
         <button
           type='button'
-          aria-pressed={!muted}
+          aria-pressed={!muted && !paused}
           aria-label='Sound'
-          title={muted ? 'Sound off' : 'Sound on'}
+          title={
+            paused
+              ? 'Sound paused: press play to hear it'
+              : muted
+                ? 'Sound off'
+                : 'Sound on'
+          }
+          disabled={paused}
           onClick={() => {
             writeMuted(!muted)
             if (muted) {
@@ -633,7 +649,7 @@ export default function ResidentSelect({
           }}
           className={clsx(win.field, styles.sound)}
         >
-          <SpeakerIcon muted={muted} />
+          <SpeakerIcon muted={muted || paused} />
         </button>
         <p
           id='select-hint'

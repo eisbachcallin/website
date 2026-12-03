@@ -3,7 +3,8 @@
  * canvas, in the select's clean PS1/N64 look (low resolution, crisp
  * pixels, snapped vertices, smooth shading). One small WebGL context, at
  * most 30 frames a second, nothing while the tab is hidden or the
- * first-visit intro plays; reduced motion draws one still pose.
+ * first-visit intro plays; reduced or paused motion draws one still pose
+ * (pausing holds the one it's in; played again, it carries on).
  *
  * Loaded with a dynamic import, with only that one character's module.
  */
@@ -22,6 +23,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three'
+import { motionAllowed, subscribeMotion } from '@/lib/motion'
 import { solidBox } from '@/components/select/bounds'
 import { CHARACTERS } from '@/components/select/characters'
 import { PS1_UNIFORMS, disposeTree, ps1Unlit } from '@/components/select/ps1'
@@ -205,6 +207,7 @@ export function createBuddyStage(
     return (
       !!rig &&
       !reducedMotion &&
+      motionAllowed() &&
       !lost &&
       document.visibilityState === 'visible' &&
       !document.documentElement.dataset.intro
@@ -245,7 +248,7 @@ export function createBuddyStage(
       rig.update(0, 0)
       turn.add(rig.root)
       frame()
-      if (options.greet && !reducedMotion) stage.greet()
+      if (options.greet) stage.greet()
       resize()
       draw()
       sync()
@@ -265,6 +268,15 @@ export function createBuddyStage(
     attributes: true,
     attributeFilter: ['data-intro'],
   })
+  const unsubscribeMotion = subscribeMotion(() => {
+    // Stopped mid-hop: back on the ground for the still pose.
+    if (!motionAllowed() && rig && hopAt >= 0) {
+      hopAt = -1
+      rig.root.position.y = 0
+      draw()
+    }
+    sync()
+  })
   const onContextLost = (e: Event) => {
     e.preventDefault()
     lost = true
@@ -276,7 +288,7 @@ export function createBuddyStage(
 
   const stage: BuddyStage = {
     greet() {
-      if (!rig || reducedMotion) return
+      if (!rig || reducedMotion || !motionAllowed()) return
       if (rig.select) rig.select()
       else hopAt = clock
     },
@@ -287,6 +299,7 @@ export function createBuddyStage(
       raf = 0
       resizeObserver.disconnect()
       introObserver.disconnect()
+      unsubscribeMotion()
       document.removeEventListener('visibilitychange', onVisibility)
       canvas.removeEventListener('webglcontextlost', onContextLost)
       if (rig) {

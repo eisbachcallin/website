@@ -1,4 +1,5 @@
 import DitherBackdrop from '@/components/event/DitherBackdrop'
+import { displayFont } from '@/components/layout/displayFont'
 import AboutDesktop from '@/components/select/desktop/AboutDesktop'
 import desktop from '@/components/select/desktop/desktop.module.css'
 import residents from '@/config/residents'
@@ -52,6 +53,8 @@ export default function About() {
       data-about-desktop=''
       className={clsx(
         desktop.about,
+        // The title's face (and its preload, this page only).
+        displayFont.variable,
         // One screen from 768px: no page scroll, no footer.
         'md:[body:has(&)_footer]:hidden md:[html:has(&)]:overflow-hidden',
       )}
@@ -66,7 +69,7 @@ export default function About() {
             <p className='font-mono text-[13px] tabular-nums text-muted'>
               Munich, Germany · since 2010
             </p>
-            <h1 className='font-condensed mt-1.5 text-balance text-[2.5rem] font-bold leading-[0.95] tracking-[-0.03em] lg:text-[2.75rem]'>
+            <h1 className='mt-1.5 text-balance font-display text-[2.25rem] font-bold leading-[0.98] tracking-[-0.035em] [@media(min-width:1024px)_and_(min-height:761px)]:text-[2.5rem]'>
               Eisbach Callin is an underground dance party in Munich.
             </h1>
           </header>
@@ -77,7 +80,10 @@ export default function About() {
             over the years! <span className='whitespace-nowrap'>🤗😚</span>
           </p>
 
-          {/* The crowd, with the tagline slapped on like a sticker. */}
+          {/* The crowd, with the tagline slapped on like a sticker. On short
+              screens (a 1280×720 laptop) the photo and the title are a little
+              smaller, so the column fits above the pause and theme buttons
+              without scrolling. */}
           <figure className='relative mt-6'>
             <Image
               width={2048}
@@ -86,7 +92,7 @@ export default function About() {
               src='/about/group.jpg'
               alt='A crowd dancing at an Eisbach Callin party'
               loading='eager'
-              className='aspect-[2/1] w-full border border-frame object-cover [@media(min-width:768px)_and_(max-height:800px)]:aspect-[3/1]'
+              className='aspect-[2/1] w-full border border-frame object-cover [@media(min-width:768px)_and_(max-height:760px)]:aspect-[4/1] [@media(min-width:768px)_and_(min-height:761px)_and_(max-height:800px)]:aspect-[3/1]'
             />
             <p className='absolute -left-1.5 -top-3 inline-flex rotate-[-3deg] rounded-full bg-accent px-2.5 py-0.5 text-[13px] font-semibold text-on-accent shadow-[0_6px_16px_-6px_rgb(0_0_0/0.45)] transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:rotate-[4deg] hover:scale-105 motion-reduce:transition-none'>
               Don’t act like a clown, dance like one

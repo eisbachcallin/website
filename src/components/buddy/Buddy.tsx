@@ -233,10 +233,10 @@ function BuddyFigure({ buddy }: { buddy: BuddyState }) {
 
   const placed = buddy.x !== undefined && buddy.y !== undefined
   // Which half of the screen it's in, so the tooltip hangs inwards. The
-  // default spot is the bottom-right corner.
+  // default spot is the bottom-right corner. (It's 144–198px wide.)
   const side =
     placed && typeof window !== 'undefined'
-      ? buddy.x! + 66 < window.innerWidth / 2
+      ? buddy.x! + 86 < window.innerWidth / 2
         ? 'left'
         : 'right'
       : 'right'

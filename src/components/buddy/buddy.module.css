@@ -5,7 +5,7 @@
 /* Until dragged it stands in the bottom-right corner (the bottom left has
    the theme and view toggles). */
 .buddy {
-  --size: 96px;
+  --size: 144px;
   position: fixed;
   z-index: 20;
   right: calc(env(safe-area-inset-right) + 8px);
@@ -29,7 +29,7 @@
 
 @media (min-width: 768px) {
   .buddy {
-    --size: 132px;
+    --size: 198px;
     right: calc(env(safe-area-inset-right) + 16px);
     /* The caption pill is in the middle here: the corner is free. */
     bottom: calc(env(safe-area-inset-bottom) + 16px);
@@ -37,11 +37,26 @@
 
   /* On /about the Urgent window has the bottom right: until it's dragged,
      the buddy stands beside the select window instead, in the strip the
-     windows leave free on the right (see desktop.module.css). */
+     windows leave free on the right, under the desktop icons (one column
+     of four: down to 384px; see desktop.module.css), level with the
+     select's middle where there's room. */
   :global(body:has([data-about-desktop])) .buddy {
-    right: max(4px, calc((clamp(16px, 2.6vw, 40px) + 110px - var(--size)) / 2));
-    top: calc(72px + min(720px, 100dvh - 190px) * 0.42 - var(--size) / 2);
+    right: calc(env(safe-area-inset-right) + 4px);
+    top: max(
+      396px,
+      calc(72px + min(720px, 100dvh - 190px) * 0.42 - var(--size) / 2)
+    );
     bottom: auto;
+  }
+}
+
+/* Two columns of icons from 1280px: down to 228px. */
+@media (min-width: 1280px) {
+  :global(body:has([data-about-desktop])) .buddy {
+    top: max(
+      240px,
+      calc(72px + min(720px, 100dvh - 190px) * 0.42 - var(--size) / 2)
+    );
   }
 }
 
@@ -99,11 +114,11 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.18));
+  filter: drop-shadow(0 9px 15px rgb(0 0 0 / 0.18));
 }
 
 .buddy[data-dragging] .host {
-  filter: drop-shadow(0 14px 16px rgb(0 0 0 / 0.28));
+  filter: drop-shadow(0 21px 24px rgb(0 0 0 / 0.28));
   transform: scale(1.06) rotate(-3deg);
 }
 

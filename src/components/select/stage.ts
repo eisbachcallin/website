@@ -47,6 +47,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three'
+import { isMotionPaused, subscribeMotion } from '@/lib/motion'
 import { solidBox } from './bounds'
 import { CHARACTERS } from './characters'
 import {
@@ -268,6 +269,11 @@ interface Ring {
   goal: number
   /** A finger or the mouse holds the ring: the spring lets go. */
   dragging: boolean
+  /**
+   * Nothing moves by itself: the idle loops, the bulbs and the spotlight
+   * hold their pose, turns land at once, moves don't play.
+   */
+  still: boolean
   readonly front: number
   /** How far one slot is on screen, in CSS px. */
   readonly pxPerSlot: number
@@ -504,6 +510,7 @@ function createRing(canvas: HTMLCanvasElement, options: RingOptions): Ring {
 
   let dead = false
   let clock = 0
+  let still = false
   let frozen = NaN
   let frames = 0
   let ready = false
@@ -629,6 +636,11 @@ function createRing(canvas: HTMLCanvasElement, options: RingOptions): Ring {
 
   function spring(dt: number) {
     if (dragging) return
+    if (still) {
+      p = goal
+      v = 0
+      return
+    }
     let rest = dt
     while (rest > 1e-6) {
       const h = Math.min(rest, 1 / 240)
@@ -642,23 +654,32 @@ function createRing(canvas: HTMLCanvasElement, options: RingOptions): Ring {
     }
   }
 
-  /** The front character plays its move (reduced motion: holds still). */
+  /**
+   * The front character plays its move (reduced or paused motion: holds
+   * still).
+   */
   function playSelect() {
     const slot = slots[mod(Math.round(goal), N)]
     if (!slot.rig) return
     selects++
-    if (reducedMotion) return
+    if (reducedMotion || still) return
     if (slot.rig.select) slot.rig.select()
     else slot.hopAt = clock
     options.requestDraw()
   }
 
   function animate(dt: number) {
+    // Held still, the clock doesn't run (tick), so everyone keeps their pose.
     const t = Number.isNaN(frozen) ? clock : frozen
-    const step = Number.isNaN(frozen) ? dt : 0
+    const step = Number.isNaN(frozen) && !still ? dt : 0
     for (const slot of slots) {
       if (slot.role === 'hidden' || !slot.rig) continue
       slot.rig.update(Math.max(0, t - slot.born), step)
+      // Mid-hop when motion stopped: back on the floor.
+      if (still && slot.hopAt >= 0) {
+        slot.hopAt = -1
+        slot.fit.position.y = slot.lift
+      }
       if (slot.hopAt >= 0) {
         const u = (clock - slot.hopAt) / 0.55
         if (u >= 1) slot.hopAt = -1
@@ -824,6 +845,12 @@ function createRing(canvas: HTMLCanvasElement, options: RingOptions): Ring {
     set dragging(value) {
       dragging = value
     },
+    get still() {
+      return still
+    },
+    set still(value) {
+      still = value
+    },
     get front() {
       return front
     },
@@ -831,7 +858,7 @@ function createRing(canvas: HTMLCanvasElement, options: RingOptions): Ring {
       return pxPerSlot
     },
     tick(dt) {
-      clock += dt
+      if (!still) clock += dt
       spring(dt)
       draw(dt)
     },
@@ -892,6 +919,11 @@ export function createSelectStage(
   let last = 0
   let onScreen = true
   let lost = false
+  /**
+   * Motion paused (the button next to the theme icon): no frame loop at all.
+   * Turns, drags, loads and resizes still draw, one frame each, straight away.
+   */
+  let paused = isMotionPaused()
   /** Something changed that the next frame should show (reduced motion). */
   let pending = true
 
@@ -905,6 +937,7 @@ export function createSelectStage(
       if (!raf) ring.draw(0)
     },
   })
+  ring.still = paused
   host.appendChild(canvas)
 
   // ───────────── Loop ─────────────
@@ -932,6 +965,7 @@ export function createSelectStage(
     return (
       onScreen &&
       !lost &&
+      !paused &&
       document.visibilityState === 'visible' &&
       document.documentElement.dataset.intro !== 'play'
     )
@@ -1101,6 +1135,16 @@ export function createSelectStage(
   }
   canvas.addEventListener('webglcontextlost', onContextLost)
 
+  // Paused: land any turn and hold this pose. Played again: carry on.
+  const unsubscribeMotion = subscribeMotion(() => {
+    const now = isMotionPaused()
+    if (now === paused || dead) return
+    paused = now
+    ring.still = now
+    sync()
+    if (paused && !lost) ring.settleNow()
+  })
+
   if (process.env.NODE_ENV !== 'production') {
     window.__select = {
       state: ring.state,
@@ -1146,6 +1190,7 @@ export function createSelectStage(
       resizeObserver.disconnect()
       intersection.disconnect()
       introObserver.disconnect()
+      unsubscribeMotion()
       document.removeEventListener('visibilitychange', onVisibility)
       canvas.removeEventListener('webglcontextlost', onContextLost)
       host.removeEventListener('pointerdown', onDown)
@@ -1198,6 +1243,8 @@ export interface OffscreenSelectStage extends SelectStage {
   readonly dirty: boolean
   /** Advance `dt` seconds (turn, idle loops, moves) and draw. */
   render(dt: number): void
+  /** Hold still (motion paused or reduced): see Ring.still. Marks it dirty. */
+  setStill(still: boolean): void
 }
 
 export function createOffscreenSelectStage(
@@ -1240,6 +1287,11 @@ export function createOffscreenSelectStage(
       if (dead) return
       dirty = false
       ring.tick(dt)
+    },
+    setStill(still) {
+      if (still === ring.still) return
+      ring.still = still
+      dirty = true
     },
     step(delta) {
       ring.goal = Math.round(ring.goal) + delta

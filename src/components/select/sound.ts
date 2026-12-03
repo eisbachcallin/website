@@ -1,8 +1,12 @@
 /**
  * Menu blips for the character select, synthesised with WebAudio (no files).
  * Silent until `unlock()` runs inside a user gesture: browsers only let a
- * page make sound after someone has interacted with it.
+ * page make sound after someone has interacted with it. Silent, too, while
+ * the visitor has paused motion and sound (src/lib/motion.ts): pausing cuts
+ * off anything still ringing.
  */
+
+import { soundAllowed, subscribeMotion } from '@/lib/motion'
 
 export interface Blips {
   /** Call from a pointer or key handler: starts the audio context. */
@@ -22,8 +26,14 @@ export function createBlips(muted: boolean): Blips {
   let out: GainNode | null = null
   let isMuted = muted
 
+  // Paused: stop at once (a held note rings for almost half a second).
+  const unsubscribe = subscribeMotion(() => {
+    if (!soundAllowed() && ctx?.state === 'running')
+      void ctx.suspend().catch(() => {})
+  })
+
   function ready() {
-    if (!ctx || !out || isMuted) return null
+    if (!ctx || !out || isMuted || !soundAllowed()) return null
     if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
     return ctx
   }
@@ -55,7 +65,8 @@ export function createBlips(muted: boolean): Blips {
   return {
     unlock() {
       if (ctx) {
-        if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
+        if (ctx.state === 'suspended' && soundAllowed())
+          void ctx.resume().catch(() => {})
         return
       }
       try {
@@ -100,6 +111,7 @@ export function createBlips(muted: boolean): Blips {
       isMuted = next
     },
     dispose() {
+      unsubscribe()
       void ctx?.close().catch(() => {})
       ctx = null
       out = null

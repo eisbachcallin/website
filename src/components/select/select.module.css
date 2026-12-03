@@ -428,6 +428,12 @@
   outline-offset: -4px;
 }
 
+/* Motion and sound paused (the site's button): shown off, greyed out. */
+.sound:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
 @media (pointer: coarse) {
   .status > * {
     min-height: 34px;
@@ -456,6 +462,12 @@
   .chip {
     transition: none;
   }
+}
+
+/* Motion paused: every animation would jump to its end, and this one ends
+   faded out. Shown still instead, until it goes (ResidentSelect.tsx). */
+:global(html[data-motion='paused']) .banner {
+  animation: none;
 }
 
 @keyframes banner-still {
