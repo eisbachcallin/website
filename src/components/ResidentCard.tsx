@@ -9,21 +9,42 @@ interface ResidentCardProps {
 const avatarSizes =
   '(min-width: 1280px) 362px, (min-width: 1024px) calc(33.3vw - 65px), (min-width: 640px) calc(50vw - 70px), calc(100vw - 60px)'
 
+const bouncy =
+  'transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none'
+
 const ResidentCard = ({ resident }: ResidentCardProps) => {
   return (
     <article
-      // Event pages link here (/about#Miso); scroll-mt clears the floating header.
+      // Event pages link here (/about#Miso); the html scroll-padding-top in
+      // globals.css already clears the floating header, so no scroll-mt here.
       id={resident.name}
-      className='group mb-4 scroll-mt-28 break-inside-avoid rounded-3xl border border-ink/10 bg-surface p-3 sm:mb-5 sm:p-4'
+      className='group mb-4 break-inside-avoid rounded-3xl border border-ink/10 bg-surface p-3 sm:mb-5 sm:p-4'
     >
-      <Image
-        width={640}
-        height={640}
-        sizes={avatarSizes}
-        src={resident.avatar}
-        alt={resident.name}
-        className='aspect-square w-full border border-frame object-cover transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-safe:group-hover:-rotate-2 motion-safe:group-hover:scale-[1.02]'
-      />
+      {resident.caricature ? (
+        // Black line art on a sharp frame; panel and drawing tip opposite ways on hover.
+        <div
+          className={`aspect-square border border-frame bg-surface motion-safe:group-hover:-rotate-1 ${bouncy}`}
+        >
+          <Image
+            width={600}
+            height={600}
+            src={resident.caricature}
+            alt={resident.caricatureAlt ?? resident.name}
+            className={`size-full p-1 motion-safe:group-hover:rotate-[2.5deg] motion-safe:group-hover:scale-[1.04] dark:invert ${bouncy}`}
+          />
+        </div>
+      ) : (
+        resident.avatar && (
+          <Image
+            width={640}
+            height={640}
+            sizes={avatarSizes}
+            src={resident.avatar}
+            alt={resident.name}
+            className={`aspect-square w-full border border-frame object-cover motion-safe:group-hover:-rotate-2 motion-safe:group-hover:scale-[1.02] ${bouncy}`}
+          />
+        )
+      )}
 
       <div className='px-1 pb-1 pt-4 sm:px-2'>
         <h3 className='text-xl font-semibold tracking-tight sm:text-2xl'>

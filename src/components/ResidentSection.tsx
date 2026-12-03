@@ -8,11 +8,7 @@ interface ResidentSectionProps {
 
 const ResidentSection = ({ residents, label }: ResidentSectionProps) => {
   return (
-    <section
-      id='residents'
-      aria-labelledby='residents-heading'
-      className='scroll-mt-28'
-    >
+    <section id='residents' aria-labelledby='residents-heading'>
       <div className='flex items-baseline gap-3'>
         <h2
           id='residents-heading'
