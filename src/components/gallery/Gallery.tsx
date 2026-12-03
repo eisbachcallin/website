@@ -158,6 +158,10 @@ export default function Gallery({ items, featured }: Props) {
     const anchor = document.getElementById('gallery-anchor')
     if (!webgl || !stage || !canvas || !ditherCanvas || !anchor) return
     const all = live.current.items
+    // The OS setting when the wall was made: a flatter ball (engine.ts), and
+    // the About tile's characters hold a still pose. Pausing motion (and the
+    // OS setting changing later) is followed live by each part on its own
+    // (src/lib/motion.ts).
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
 
     // The About tile is a tiny character select (see aboutLive.ts), loaded
@@ -242,7 +246,6 @@ export default function Gallery({ items, featured }: Props) {
     const dither = Dither.create({
       canvas: ditherCanvas,
       camera: () => engine.drift(),
-      reducedMotion,
     })
     dither?.setColors(readColors().ink, ditherAlpha())
     const startDither = () => {

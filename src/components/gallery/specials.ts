@@ -1,8 +1,11 @@
 /**
  * The non-flyer tiles on the wall (about, camp, "what's next"), painted on a
  * canvas in the site's CI so they can live in the WebGL gallery like posters.
+ * Camp is the odd one out: the alien neon sign with its name lit up in a
+ * face of its own (see `campFont.ts`), like a resident's.
  */
 
+import { campFontReady, drawCampWord } from './campFont'
 import { optimizedUrl } from './textures'
 
 export type SpecialKind = 'about' | 'camp' | 'teaser'
@@ -102,6 +105,7 @@ export async function paintSpecial(
   image?: string,
 ): Promise<HTMLCanvasElement> {
   const font = getComputedStyle(document.body).fontFamily
+  const word = kind === 'camp' ? campFontReady() : null
   await Promise.all([
     document.fonts.load(`800 80px ${font}`),
     document.fonts.load(`500 30px ${font}`),
@@ -149,36 +153,12 @@ export async function paintSpecial(
     ctx.textAlign = 'right'
     ctx.fillText('→', W - 40, H - 44)
   } else if (kind === 'camp') {
-    ctx.fillStyle = p.ink
+    // The alien neon sign, all of it, and the one word lit up under it.
+    ctx.fillStyle = '#05041a'
     ctx.fillRect(0, 0, W, H)
-    if (photo) cover(ctx, photo, 0, 0, W, photoH)
-    sticker(
-      ctx,
-      'invite only',
-      W - 170,
-      photoH - 4,
-      0.09,
-      p.accent,
-      p.onAccent,
-      font,
-    )
-    ctx.fillStyle = p.paper
-    ctx.font = `800 120px ${font}`
-    ctx.fillText('Camp', 44, photoH + 156)
-    ctx.globalAlpha = 0.7
-    ctx.font = `500 32px ${font}`
-    lines(
-      ctx,
-      ['A weekend in the woods', 'with our favourite people.'],
-      46,
-      photoH + 216,
-      42,
-    )
-    ctx.globalAlpha = 1
-    ctx.fillStyle = p.accent
-    ctx.font = `700 64px ${font}`
-    ctx.textAlign = 'right'
-    ctx.fillText('→', W - 40, H - 44)
+    if (photo) cover(ctx, photo, 0, 0, W, H)
+    await word
+    drawCampWord(ctx, 'Camp', W / 2, H - 116, 150, W - 120)
   } else {
     // "What's next": the googly eyes are drawn on top by the shader.
     ctx.fillStyle = p.accent
@@ -191,8 +171,8 @@ export async function paintSpecial(
     ctx.fillText('✦ ✦', W - 44, 74)
     ctx.textAlign = 'left'
     ctx.globalAlpha = 1
-    ctx.font = `800 92px ${font}`
-    lines(ctx, ['We’re cooking', 'something'], 44, H - 210, 96)
+    ctx.font = `800 66px ${font}`
+    lines(ctx, ['We’re cooking', 'something'], 44, H - 196, 72)
     ctx.globalAlpha = 0.85
     ctx.font = `500 30px ${font}`
     ctx.fillText('stay tuned · @eisbachcallin', 46, H - 54)

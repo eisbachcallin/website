@@ -6,6 +6,8 @@
  * while this drifts behind it.
  */
 
+import { motionAllowed, subscribeMotion } from '@/lib/motion'
+
 const VERT = `#version 300 es
 in vec2 aPos;
 void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`
@@ -98,7 +100,6 @@ export interface DitherOptions {
   canvas: HTMLCanvasElement
   /** How far the wall has travelled (view px); the backdrop drifts a little with it. */
   camera?: () => [number, number]
-  reducedMotion: boolean
 }
 
 type Rgb = [number, number, number]
@@ -130,6 +131,12 @@ export class Dither {
   private lost = false
   private resizeObserver: ResizeObserver
   private dprQuery: MediaQueryList | null = null
+  /**
+   * Motion paused or reduced: one still frame, redrawn only when something
+   * changes (colours, size), and it doesn't follow the wall. Live.
+   */
+  private still = !motionAllowed()
+  private unsubscribeMotion: () => void
 
   static create(opts: DitherOptions): Dither | null {
     const gl = opts.canvas.getContext('webgl2', {
@@ -161,8 +168,20 @@ export class Dither {
     opts.canvas.addEventListener('webglcontextlost', this.onLost)
     opts.canvas.addEventListener('webglcontextrestored', this.onRestored)
     document.addEventListener('visibilitychange', this.onVisibility)
+    this.unsubscribeMotion = subscribeMotion(this.onMotion)
     this.watchDpr()
     this.resize()
+  }
+
+  private onMotion = () => {
+    const still = !motionAllowed()
+    if (still === this.still) return
+    this.still = still
+    // Picks up where it stopped: no jump in time, nor to wherever the wall
+    // was dragged meanwhile.
+    this.last = -1
+    this.cam = null
+    this.kick()
   }
 
   /** Re-measure when the window moves to a screen with another pixel ratio (or zoom). */
@@ -247,6 +266,7 @@ export class Dither {
     )
     document.removeEventListener('visibilitychange', this.onVisibility)
     this.dprQuery?.removeEventListener('change', this.onDprChange)
+    this.unsubscribeMotion()
     const gl = this.gl
     if (!gl.isContextLost()) {
       gl.deleteProgram(this.program)
@@ -293,15 +313,15 @@ export class Dither {
   private frame = (now: number) => {
     this.raf = 0
     if (!this.running || this.lost || document.hidden) return
-    const still = this.opts.reducedMotion
+    const still = this.still
     if (this.last >= 0 && !still) this.clock += Math.min(now - this.last, 100)
     this.last = now
 
     // Follow the wall a little; a jump (a mode switch, a resize) isn't motion.
     let moved = false
     const cam = this.opts.camera?.()
-    if (cam && !still) {
-      if (this.cam) {
+    if (cam) {
+      if (this.cam && !still) {
         const dx = cam[0] - this.cam[0]
         const dy = cam[1] - this.cam[1]
         if (Math.hypot(dx, dy) < 600 && (dx || dy)) {
@@ -322,7 +342,7 @@ export class Dither {
       this.drawnAt = now
       this.dirty = false
     }
-    // Reduced motion: one still frame, redrawn only when something changes.
+    // Held still: one frame, redrawn only when something changes.
     if (!still) this.kick()
   }
 

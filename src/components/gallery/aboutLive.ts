@@ -10,10 +10,12 @@
  * three.js and the models stay out of the wall's own code. It only draws
  * while the tile is on screen, the tab is visible and the first-visit
  * intro isn't playing; otherwise the tile keeps its last frame. Reduced
- * motion: one still frame, no turning.
+ * or paused motion (followed live): a still frame, no turning, redrawn only
+ * when something changes.
  */
 
 import residents from '@/config/residents'
+import { motionAllowed, subscribeMotion } from '@/lib/motion'
 import { Orbitron } from 'next/font/google'
 import {
   drawName,
@@ -51,6 +53,7 @@ export interface AboutLive {
 }
 
 export interface AboutLiveOptions {
+  /** The OS asked for reduced motion when it was made: the characters hold a still pose. */
   reducedMotion: boolean
   /** A new frame is in `canvas`. */
   onFrame(canvas: HTMLCanvasElement): void
@@ -78,7 +81,7 @@ declare global {
 }
 
 const FPS = 14
-/** Reduced motion only redraws when a character arrives. */
+/** Held still, it only redraws when a character arrives. */
 const STILL_POLL_MS = 250
 /** How long a resident stays in front (after their move) before the next turn. */
 const DWELL = 3.1
@@ -231,6 +234,8 @@ export function createAboutLive(options: AboutLiveOptions): AboutLive {
   let clock = 0
   let nameAt = -1
   let shownName = -1
+  /** Motion paused or reduced: nothing moves by itself. */
+  let still = !motionAllowed()
 
   const initial =
     lastFront >= 0
@@ -252,6 +257,7 @@ export function createAboutLive(options: AboutLiveOptions): AboutLive {
     },
     onLost: () => fail(),
   })
+  stage.setStill(still)
 
   // The window and the scene's backdrop don't change: drawn once.
   const base = document.createElement('canvas')
@@ -374,7 +380,7 @@ export function createAboutLive(options: AboutLiveOptions): AboutLive {
     // (never quite invisible: at this frame rate that would read as a flicker).
     if (front !== shownName) {
       shownName = front
-      nameAt = hasFrame && !reducedMotion ? clock : -1
+      nameAt = hasFrame && !still ? clock : -1
     }
     const layer = nameLayer(front)
     const age = nameAt < 0 ? 1 : (clock - nameAt) / 0.22
@@ -391,7 +397,7 @@ export function createAboutLive(options: AboutLiveOptions): AboutLive {
     }
 
     // ◄ ►, blinking like the about page's.
-    const blink = !reducedMotion && clock % 1.05 > 0.63
+    const blink = !still && clock % 1.05 > 0.63
     ctx!.globalAlpha = blink ? 0.5 : 1
     const ay = NAME_BOTTOM - NAME_MAX_H / 2 - 21
     arrow(ctx!, SCENE.x + 16, ay, -1, 3)
@@ -430,18 +436,18 @@ export function createAboutLive(options: AboutLiveOptions): AboutLive {
     timer = 0
     if (!runnable()) return
     const started = performance.now()
-    const dt = reducedMotion
+    const dt = still
       ? 0
       : last
         ? Math.min((started - last) / 1000, 0.25)
         : 1 / FPS
     last = started
-    // Reduced motion: a still frame, redrawn only when a character arrives.
-    const draw = !reducedMotion || stage.dirty || !hasFrame
+    // Held still: a still frame, redrawn only when a character arrives.
+    const draw = !still || stage.dirty || !hasFrame
     try {
       if (draw) {
         clock += dt
-        if (!reducedMotion && hasFrame) autoTurn(dt)
+        if (!still && hasFrame) autoTurn(dt)
         stage.render(dt)
         const rendered = performance.now()
         if (fontsReady && stageReady) {
@@ -458,7 +464,7 @@ export function createAboutLive(options: AboutLiveOptions): AboutLive {
       fail()
       return
     }
-    const every = reducedMotion ? STILL_POLL_MS : 1000 / FPS
+    const every = still ? STILL_POLL_MS : 1000 / FPS
     timer = window.setTimeout(
       frame,
       Math.max(4, every - (performance.now() - started)),
@@ -486,6 +492,18 @@ export function createAboutLive(options: AboutLiveOptions): AboutLive {
 
   const onVisibility = () => sync()
   document.addEventListener('visibilitychange', onVisibility)
+  // Paused: land any turn, show the name and arrows steady, hold the pose
+  // (the stage redraws once). Played again: carry on from there.
+  const unsubscribeMotion = subscribeMotion(() => {
+    const now = !motionAllowed()
+    if (now === still) return
+    still = now
+    stage.setStill(still)
+    if (still) nameAt = -1
+    dwell = 0
+    wasTurning = false
+    last = 0
+  })
   const introObserver = new MutationObserver(sync)
   introObserver.observe(document.documentElement, {
     attributes: true,
@@ -548,6 +566,7 @@ export function createAboutLive(options: AboutLiveOptions): AboutLive {
       clearTimeout(timer)
       timer = 0
       document.removeEventListener('visibilitychange', onVisibility)
+      unsubscribeMotion()
       introObserver.disconnect()
       stage.dispose()
       names.clear()

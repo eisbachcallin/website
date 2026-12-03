@@ -4,6 +4,7 @@ import clsx from 'clsx'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useMemo } from 'react'
+import { campFont } from './campFont'
 import type { GalleryItem, GalleryMode } from './engine'
 import { galleryOrder } from './math'
 
@@ -69,9 +70,21 @@ export default function FallbackGrid({
             )}
             {item.kind !== 'event' && (
               <span className='absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 bg-gradient-to-t from-black/70 to-transparent p-4 pt-16 text-xl font-bold tracking-tight text-white'>
-                {item.kind === 'teaser'
-                  ? 'We’re cooking something 👀'
-                  : item.title}
+                {item.kind === 'teaser' ? (
+                  'We’re cooking something 👀'
+                ) : item.kind === 'camp' ? (
+                  // Lit up like the wall's Camp tile (see campFont.ts).
+                  <span
+                    className={clsx(
+                      campFont.className,
+                      'text-3xl font-normal text-[#ffc4f4] [text-shadow:0_0_14px_#ff3cd6,0_0_4px_#ffd6f8]',
+                    )}
+                  >
+                    {item.title}
+                  </span>
+                ) : (
+                  item.title
+                )}
                 <span aria-hidden>{item.kind === 'teaser' ? '↗' : '→'}</span>
               </span>
             )}

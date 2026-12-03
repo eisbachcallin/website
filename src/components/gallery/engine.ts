@@ -4,6 +4,7 @@
  * the React component only mounts it and renders the DOM chrome around it.
  */
 
+import { motionAllowed, subscribeMotion } from '@/lib/motion'
 import {
   cellCenter,
   cellItem,
@@ -367,7 +368,15 @@ export class GalleryEngine {
   private colors: EngineOptions['colors']
   private resizeObserver: ResizeObserver
   private dprQuery: MediaQueryList | null = null
+  /** OS reduced motion when the wall was made: a flatter ball, too. */
   private reduced: boolean
+  /**
+   * Nothing moves by itself (motion paused, or reduced): springs jump to
+   * where they're heading, nothing pops, glides, wobbles or blinks. Live;
+   * the layout stays as it is.
+   */
+  private still: boolean
+  private unsubscribeMotion: () => void
 
   constructor(opts: EngineOptions) {
     const renderer = Renderer.create(opts.canvas)
@@ -377,6 +386,7 @@ export class GalleryEngine {
     this.cb = opts.callbacks
     this.colors = opts.colors
     this.reduced = opts.reducedMotion
+    this.still = opts.reducedMotion || !motionAllowed()
     this.introHeld = !!opts.holdIntro && !opts.reducedMotion
     this.items = opts.items
     this.n = opts.items.length
@@ -417,7 +427,7 @@ export class GalleryEngine {
     this.intro = opts.items.map(
       () =>
         new Spring(
-          this.reduced ? 1 : 0,
+          this.still ? 1 : 0,
           introK,
           Spring.dampingFor(introK, INTRO_ZETA),
           0.001,
@@ -461,6 +471,7 @@ export class GalleryEngine {
     opts.canvas.addEventListener('webglcontextlost', this.onContextLost)
     opts.canvas.addEventListener('webglcontextrestored', this.onContextRestored)
     document.addEventListener('visibilitychange', this.onVisibility)
+    this.unsubscribeMotion = subscribeMotion(this.onMotion)
     this.scheduleBlink()
     this.wake()
     if (process.env.NODE_ENV === 'development') {
@@ -777,6 +788,7 @@ export class GalleryEngine {
       this.onContextRestored,
     )
     document.removeEventListener('visibilitychange', this.onVisibility)
+    this.unsubscribeMotion()
     this.textures.destroy()
     this.renderer.destroy()
   }
@@ -1113,7 +1125,7 @@ export class GalleryEngine {
       this.pressKey = hit.key
       this.pressAmt.target = 1
     }
-    this.zoom.target = 0.985
+    if (!this.still) this.zoom.target = 0.985
     this.wake()
   }
 
@@ -1325,7 +1337,8 @@ export class GalleryEngine {
       : hit
         ? 'pointer'
         : 'grab'
-    if (hit) {
+    // Held still, the foil stays where the pointer came in (setHover).
+    if (hit && !this.still) {
       this.foilU.target = hit.u
       this.foilV.target = hit.v
       if (hit.key === this.hoverKey) this.wake()
@@ -1385,6 +1398,8 @@ export class GalleryEngine {
 
   /** Let go with velocity (world px/s): glide, then land on a poster with a bounce. */
   private release(vx: number, vy: number) {
+    // Held still: no glide, just onto the nearest poster.
+    if (this.still) return this.snapNearest(0, 0, 'soft')
     const speed = Math.hypot(vx, vy)
     if (this.phase === 'row') {
       const x = this.rowX.value
@@ -1473,6 +1488,7 @@ export class GalleryEngine {
   /* ───────────────────────────── Googly eyes ──────────────────────────── */
 
   private spinEyes() {
+    if (this.still) return
     this.spinUntil = performance.now() + 900
     this.pressAmt.velocity -= 6 // a little jiggle
     this.wake()
@@ -1484,7 +1500,7 @@ export class GalleryEngine {
     this.blinkTimer = setTimeout(
       () => {
         this.blinkTimer = null
-        if (this.teaserScreen && !document.hidden) {
+        if (this.teaserScreen && !document.hidden && !this.still) {
           this.blink.target = 1
           this.wake()
         }
@@ -1496,6 +1512,13 @@ export class GalleryEngine {
 
   private stepEyes(dt: number) {
     if (this.teaser < 0) return
+    if (this.still) {
+      // Eyes open, looking straight ahead.
+      this.blink.set(0)
+      for (const s of this.pupils) s.set(0)
+      this.spinUntil = 0
+      return
+    }
     if (this.blink.target === 1 && this.blink.value > 0.92)
       this.blink.target = 0
     this.blink.step(dt)
@@ -1726,6 +1749,8 @@ export class GalleryEngine {
   private stepTransition(dt: number) {
     const tr = this.transition
     if (!tr) return
+    // Held still: straight into the new arrangement.
+    if (this.still) return this.finishTransition(false)
     tr.elapsed += dt
     let done = true
     for (const f of tr.items) {
@@ -1785,9 +1810,9 @@ export class GalleryEngine {
     this.lastTime = now
 
     this.stepGlide(dt)
-    this.camX.step(dt)
-    this.camY.step(dt)
-    this.rowX.step(dt)
+    this.advance(this.camX, dt)
+    this.advance(this.camY, dt)
+    this.advance(this.rowX, dt)
     this.stepTransition(dt)
 
     // How fast is the wall moving? Drives the jelly: the ball flattens a
@@ -1806,6 +1831,8 @@ export class GalleryEngine {
       this.smoothV[0] += (vx - this.smoothV[0]) * f
       this.smoothV[1] += (vy - this.smoothV[1]) * f
     }
+    // Held still, a jump to a poster isn't speed: no jelly, no pupils lagging.
+    if (this.still) this.smoothV[0] = this.smoothV[1] = 0
     const camMoved = cam[0] !== this.prevCam[0] || cam[1] !== this.prevCam[1]
     if (camMoved && !this.transition) {
       this.travelled[0] += cam[0] - this.prevCam[0]
@@ -1813,27 +1840,31 @@ export class GalleryEngine {
     }
     this.prevCam = cam
     const speed = Math.hypot(this.smoothV[0], this.smoothV[1])
-    const energy = this.reduced ? 0 : Math.min(1, speed / 2600)
+    const energy = this.still ? 0 : Math.min(1, speed / 2600)
     this.flex.target = energy
     if (!this.drag) this.zoom.target = 1 - BREATHE * energy
-    const maxOff = this.reduced ? 0 : Math.min(this.W, this.H) * JELLY_MAX
+    const maxOff = this.still ? 0 : Math.min(this.W, this.H) * JELLY_MAX
     this.offX.target = clamp(this.smoothV[0] * JELLY_GAIN, -maxOff, maxOff)
     this.offY.target = clamp(this.smoothV[1] * JELLY_GAIN, -maxOff, maxOff)
 
     const feel = this.feelSprings
-    for (const s of feel) s.step(dt)
+    for (const s of feel) this.advance(s, dt)
     if (this.introStarted) {
       this.introClock += dt
       for (const [item, delay] of this.introDelays) {
-        if (this.introClock >= delay) {
+        if (this.still) {
+          // Held still: everyone's simply there, no wave, no glitch.
+          this.intro[item].target = 1
+          this.introDelays.delete(item)
+        } else if (this.introClock >= delay) {
           this.intro[item].target = 1
           this.introAt[item] = this.introClock
           this.introDelays.delete(item)
         }
       }
     }
-    for (const s of this.intro) s.step(dt)
-    for (const s of this.texMix) s.step(dt)
+    for (const s of this.intro) this.advance(s, dt)
+    for (const s of this.texMix) this.advance(s, dt)
     if (this.primary && this.dupScale.atRest && this.dupScale.value >= 0.999)
       this.primary = null
     this.stepEyes(dt)
@@ -1861,7 +1892,7 @@ export class GalleryEngine {
     for (let i = 0; i < this.n; i++) {
       if (this.textures.get(i) && this.texMix[i].target === 0) {
         this.texMix[i].target = 1
-        if (this.reduced || this.intro[i].value >= 1) this.texMix[i].set(1)
+        if (this.still || this.intro[i].value >= 1) this.texMix[i].set(1)
       }
     }
     this.startIntroWhenReady()
@@ -1893,13 +1924,40 @@ export class GalleryEngine {
       changed ||
       this.textures.hasUploads ||
       (!this.introStarted && !this.introHeld) ||
-      this.introAt.some((at) => at >= 0 && this.introClock - at < GLITCH_S) ||
+      (!this.still &&
+        this.introAt.some(
+          (at) => at >= 0 && this.introClock - at < GLITCH_S,
+        )) ||
       this.introDelays.size > 0
     if (keepGoing) {
       this.raf = requestAnimationFrame(this.tick)
     } else {
       this.running = false
     }
+  }
+
+  /** One frame of a spring, or (held still) straight to where it's heading. */
+  private advance(s: Spring, dt: number) {
+    if (this.still) s.set(s.target)
+    else s.step(dt)
+  }
+
+  /** Motion paused or played (or the OS setting changed): live, no rebuild. */
+  private onMotion = () => {
+    const still = !motionAllowed()
+    if (still === this.still) return
+    this.still = still
+    if (still) {
+      // Mid-glide: land on the nearest poster at once.
+      if (this.glide) {
+        this.glide = null
+        if (!this.drag && !this.transition) this.snapNearest(0, 0, 'soft')
+      }
+      this.spinUntil = 0
+      if (this.drag) this.zoom.target = 1
+    }
+    // One frame settles everything (or, played again, picks up from there).
+    this.wake()
   }
 
   private get feelSprings() {
@@ -1973,7 +2031,7 @@ export class GalleryEngine {
       R: lens.R,
       fog: this.reduced ? 0.35 : 0.55,
       time: performance.now() / 1000,
-      foilTilt: this.reduced ? 0 : FOIL_TILT,
+      foilTilt: this.still ? 0 : FOIL_TILT,
       bg: this.colors.bg,
       border: this.colors.border,
       ink: this.colors.ink,
@@ -2238,7 +2296,7 @@ export class GalleryEngine {
   ): Pick<DrawTile, 'glitch' | 'fx' | 'shadow' | 'key'> {
     let glitch = 0
     const at = this.introAt[item]
-    if (!this.reduced && at >= 0) {
+    if (!this.still && at >= 0) {
       const age = this.introClock - at
       if (age < GLITCH_S) {
         // Fading, flickering: on for a couple of frames, off for one.

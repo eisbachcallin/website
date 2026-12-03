@@ -25,7 +25,10 @@ export interface DrawTile {
   glitch?: number
   /** Holographic foil on hover: [amount 0..1, pointer u, pointer v] (0..1 across the poster). */
   fx?: [number, number, number]
-  /** Hover lift, 0..~1.2: a soft drop shadow under the poster grows with it. */
+  /**
+   * Hover lift, 0..~1.2: every poster casts a small soft shadow on the
+   * paper, which grows with this into the lifted (hovered) poster's.
+   */
   shadow?: number
   /** Which copy of the poster this is (the engine's own bookkeeping). */
   key?: string
@@ -54,6 +57,40 @@ export interface FrameParams {
 
 const SEG_X = 12
 const SEG_Y = 16
+
+/**
+ * Poster shadows (screen px at the centre of the ball). At rest, the event
+ * page's resting shadow (0 30px 60px -34px) made small for a tile this wide
+ * (REST_REF_W, the centre poster on a laptop): a soft edge peeking out under
+ * the poster, barely at its sides. Lifted (lift 1), a touch bigger than the
+ * poster and further down.
+ */
+const REST_REF_W = 420
+const REST = { blur: 16, spread: -5, drop: 9 }
+const HOVER = { blur: 14, spread: 3, drop: 8 }
+/** Strength at rest and lifted, on light paper and on dark. */
+interface Shade {
+  rest: number
+  hover: number
+}
+const SHADE_LIGHT: Shade = { rest: 0.42, hover: 0.24 }
+const SHADE_DARK: Shade = { rest: 0.75, hover: 0.5 }
+/** Lift above which a poster's shadow is drawn with it, not under the rest. */
+const LIFTED = 0.002
+
+/**
+ * A shadow measure (screen px) from its resting value, scaled to the poster
+ * (`size`), to its lifted one, by `lift`. (A plain function: it runs for
+ * every poster every frame.)
+ */
+function shadowMix(rest: number, hover: number, size: number, lift: number) {
+  return rest * size + (hover - rest * size) * lift
+}
+
+function smoothstep(a: number, b: number, x: number) {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
+  return t * t * (3 - 2 * t)
+}
 
 const glsl = (v: number) => v.toFixed(4)
 
@@ -112,7 +149,8 @@ uniform float uTime;
 uniform vec3 uFoil;     // hover foil: amount, pointer u, pointer v
 uniform vec2 uTileSize; // this quad's size (view px)
 uniform vec4 uShadow;   // drop shadow pass: alpha (0: a poster), blur, corner radius (view px), -
-uniform vec2 uShadowHalf; // … and the half-size of the shape casting it (view px)
+uniform vec2 uShadowHalf; // … the half-size of the shape casting it (view px)
+uniform vec3 uShadowCut;  // … and the poster's own half-size (0: none) and y offset, left out
 out vec4 outColor;
 
 float hash(vec2 p) {
@@ -162,13 +200,17 @@ void main() {
   float rim = smoothstep(${glsl(RIM_FADE_START)}, ${glsl(RIM_FADE_END)}, vT);
   float fog = mix(smoothstep(0.42, ${glsl(RIM_FADE_END)}, vT) * uFog, 1.0, rim);
   if (uShadow.x > 0.0) {
-    // The hovered poster's drop shadow: a blurred rounded box on the paper
+    // A poster's drop shadow: a blurred rounded box on the paper
     // (premultiplied black, so it darkens whatever is behind the canvas).
     vec2 q = (vUv - 0.5) * uTileSize;
+    // Under a resting poster it would only be covered, or, while the poster
+    // fades out or sinks into the fog, darken it: leave that part out.
+    if (uShadowCut.x > 0.0 &&
+        all(lessThan(abs(q - vec2(0.0, uShadowCut.z)), uShadowCut.xy))) discard;
     vec2 d = abs(q) - (uShadowHalf - uShadow.z);
     float sd = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - uShadow.z;
     float a = uShadow.x * (1.0 - smoothstep(-uShadow.y, uShadow.y, sd));
-    a *= (1.0 - fog) * (1.0 - rim);
+    a *= (1.0 - fog) * (1.0 - fog) * (1.0 - rim);
     outColor = vec4(0.0, 0.0, 0.0, a);
     return;
   }
@@ -278,6 +320,7 @@ const UNIFORMS = [
   'uFoil',
   'uShadow',
   'uShadowHalf',
+  'uShadowCut',
 ] as const
 type UniformName = (typeof UNIFORMS)[number]
 
@@ -287,6 +330,8 @@ export class Renderer {
   private vao!: WebGLVertexArrayObject
   private buffers: WebGLBuffer[] = []
   private indexCount = 0
+  /** The mesh's outer ring of cells, after the full mesh in the index buffer. */
+  private ringCount = 0
   private u = {} as Record<UniformName, WebGLUniformLocation | null>
   private width = 1
   private height = 1
@@ -335,6 +380,7 @@ export class Renderer {
       for (let x = 0; x <= SEG_X; x++) verts.push(x / SEG_X, y / SEG_Y)
     }
     const idx: number[] = []
+    const ring: number[] = []
     for (let y = 0; y < SEG_Y; y++) {
       for (let x = 0; x < SEG_X; x++) {
         const a = y * (SEG_X + 1) + x
@@ -342,9 +388,13 @@ export class Renderer {
         const c = a + SEG_X + 1
         const d = c + 1
         idx.push(a, c, b, b, c, d)
+        if (x === 0 || y === 0 || x === SEG_X - 1 || y === SEG_Y - 1)
+          ring.push(a, c, b, b, c, d)
       }
     }
     this.indexCount = idx.length
+    this.ringCount = ring.length
+    idx.push(...ring)
     const vao = gl.createVertexArray()!
     gl.bindVertexArray(vao)
     const vbo = gl.createBuffer()!
@@ -401,18 +451,28 @@ export class Renderer {
     gl.uniform1i(u.uTex, 0)
     gl.activeTexture(gl.TEXTURE0)
 
-    gl.uniform4f(u.uShadow, 0, 0, 0, 0)
     // Shadows read on light paper at a quarter strength; dark paper needs
     // more to show at all.
     const [br, bgG, bb] = frame.bg
-    const shadowAlpha =
-      0.2126 * br + 0.7152 * bgG + 0.0722 * bb < 0.4 ? 0.5 : 0.24
+    const dark = 0.2126 * br + 0.7152 * bgG + 0.0722 * bb < 0.4
+    const shade = dark ? SHADE_DARK : SHADE_LIGHT
+    // Every resting poster's shadow first, under all of them; a lifted
+    // poster's goes with it, over its neighbours.
+    gl.uniform2f(u.uTilt, 0, 0)
+    gl.uniform1f(u.uAlpha, 1)
+    for (const t of tiles) {
+      if (t.alpha <= 0.001 || t.w <= 0.5 || t.h <= 0.5) continue
+      if (!t.shadow || t.shadow <= LIFTED) this.drawShadow(t, frame.s, shade)
+    }
+    gl.uniform4f(u.uShadow, 0, 0, 0, 0)
+    gl.uniform3f(u.uShadowCut, 0, 0, 0)
     let eyesOn = false
     for (const t of tiles) {
       if (t.alpha <= 0.001 || t.w <= 0.5 || t.h <= 0.5) continue
-      if (t.shadow && t.shadow > 0.002) {
-        this.drawShadow(t, frame.s, shadowAlpha * t.alpha)
+      if (t.shadow && t.shadow > LIFTED) {
+        this.drawShadow(t, frame.s, shade)
         gl.uniform4f(u.uShadow, 0, 0, 0, 0)
+        gl.uniform3f(u.uShadowCut, 0, 0, 0)
       }
       const info = texture(t.item)
       if (info) {
@@ -462,30 +522,68 @@ export class Renderer {
   }
 
   /**
-   * A small, soft drop shadow under a lifted (hovered) poster: a blurred
-   * rounded box a touch bigger than the tile, a few px further down, drawn
-   * round the ball like the poster itself. Its size, drop and strength grow
-   * with the lift.
+   * A poster's soft drop shadow, drawn round the ball like the poster itself:
+   * a blurred rounded box. At rest it's the event page's resting shadow made
+   * small (tucked in under the poster, peeking out below it), sized to the
+   * poster, so it grows and shrinks with its pop-in and press; lifted
+   * (hovered), it grows into a box a touch bigger than the poster, a few px
+   * further down, and its size, drop and strength grow with the lift.
    */
-  private drawShadow(t: DrawTile, s: number, alpha: number) {
+  private drawShadow(t: DrawTile, s: number, shade: Shade) {
     const gl = this.gl
     const u = this.u
     const lift = Math.max(0, t.shadow ?? 0)
+    const lifted = lift > LIFTED
     // In screen px at the centre of the ball (view px × s there).
-    const px = 1 / Math.max(1, s)
-    const blur = (5 + 9 * lift) * px
-    const spread = (1 + 2 * lift) * px
-    const drop = (2 + 6 * lift) * px
-    const hw = t.w / 2 + spread
-    const hh = t.h / 2 + spread
+    s = Math.max(1, s)
+    const px = 1 / s
+    // The resting shadow scales with the poster, a little less than it, so
+    // a small one (phones) still has one.
+    const size = Math.pow((t.w * s) / REST_REF_W, 0.7)
+    // Fading in as a poster pops in from nothing.
+    const grown = smoothstep(4, 60, t.w * s)
+    const m = Math.min(1, lift)
+    const blur = shadowMix(REST.blur, HOVER.blur, size, lift) * px
+    const spread = shadowMix(REST.spread, HOVER.spread, size, lift) * px
+    const drop = shadowMix(REST.drop, HOVER.drop, size, lift) * px
+    const alpha =
+      t.alpha * (shade.rest * grown + (shade.hover - shade.rest * grown) * m)
+    if (alpha <= 0.002 || blur <= 0) return
+    const hw = Math.max(0, t.w / 2 + spread)
+    const hh = Math.max(0, t.h / 2 + spread)
     const pad = blur * 1.2
-    gl.uniform4f(u.uShadow, alpha * Math.min(1, lift), blur, 4 * px, 0)
+    gl.uniform4f(u.uShadow, alpha, blur, Math.min(4 * px, hw, hh), 0)
     gl.uniform2f(u.uShadowHalf, hw, hh)
-    gl.uniform2f(u.uTilt, 0, 0)
+    // A resting poster lies flat, so its own footprint can be left out (a
+    // touch inside its anti-aliased edge); a lifted one leans.
+    const inset = 2 * px
+    const cutW = lifted ? 0 : Math.max(0, t.w / 2 - inset)
+    const cutH = lifted ? 0 : Math.max(0, t.h / 2 - inset)
+    gl.uniform3f(u.uShadowCut, cutW, cutH, -drop)
+    const qw = hw + pad
+    const qh = hh + pad
     gl.uniform2f(u.uTilePos, t.x, t.y + drop)
-    gl.uniform2f(u.uTileSize, 2 * (hw + pad), 2 * (hh + pad))
-    gl.uniform1f(u.uAlpha, 1)
-    gl.drawElements(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0)
+    gl.uniform2f(u.uTileSize, 2 * qw, 2 * qh)
+    if (lifted) {
+      gl.uniform2f(u.uTilt, 0, 0)
+      gl.uniform1f(u.uAlpha, 1)
+    }
+    // All of a resting shadow but a band round the poster's edge is left
+    // out, so when the mesh's outer ring of cells covers that band, draw
+    // just the ring: the pass costs the band, not a second wall's worth.
+    const ringOnly =
+      cutW > 0 &&
+      cutH > 0 &&
+      (2 * qw) / SEG_X >= qw - cutW &&
+      (2 * qh) / SEG_Y >= qh - cutH + Math.abs(drop)
+    if (ringOnly)
+      gl.drawElements(
+        gl.TRIANGLES,
+        this.ringCount,
+        gl.UNSIGNED_SHORT,
+        this.indexCount * 2,
+      )
+    else gl.drawElements(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0)
   }
 
   /**
