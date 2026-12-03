@@ -577,7 +577,7 @@ export class GalleryEngine {
     return {
       mode: this.mode,
       gridCells: [gx / this.lat.cw, gy / this.lat.ch],
-      rowPos: rx / this.rowCW,
+      rowPos: this.rowCW > 0 ? rx / this.rowCW : 0,
     }
   }
 
@@ -618,6 +618,10 @@ export class GalleryEngine {
   }
 
   private onResize = () => {
+    // Being torn down (a client-side navigation detaches the stage before our
+    // cleanup runs): a zero-size measurement would wreck the saved position.
+    const r = this.opts.stage.getBoundingClientRect()
+    if (!this.opts.stage.isConnected || r.width === 0 || r.height === 0) return
     this.measure()
     this.cb.onLayout?.()
     this.wake()
@@ -1515,6 +1519,7 @@ export class GalleryEngine {
       this.smoothV[0] += (vx - this.smoothV[0]) * f
       this.smoothV[1] += (vy - this.smoothV[1]) * f
     }
+    const camMoved = cam[0] !== this.prevCam[0] || cam[1] !== this.prevCam[1]
     this.prevCam = cam
     const speed = Math.hypot(this.smoothV[0], this.smoothV[1])
     const energy = this.reduced ? 0 : Math.min(1, speed / 2600)
@@ -1545,6 +1550,11 @@ export class GalleryEngine {
     // The lens just moved under a resting finger: keep the grabbed poster glued to it.
     if (this.drag && this.drag.moved && this.drag.button === 0) {
       this.applyDrag(this.drag.lastX, this.drag.lastY)
+    }
+    // The wall slid under a still mouse (keys, a glide): hover (and its foil)
+    // follows whatever poster is under the pointer now.
+    if (camMoved && this.mouse && !this.drag && !this.transition) {
+      this.updateHover(this.mouse[0], this.mouse[1])
     }
 
     // Build and draw this frame.

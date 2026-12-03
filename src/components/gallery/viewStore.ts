@@ -18,16 +18,19 @@ const listeners = new Set<() => void>()
 let poppedAt = -Infinity
 let wallShown = false
 if (typeof window !== 'undefined') {
+  // Only a Back/Forward that lands on the wall counts (location has already
+  // changed when popstate fires).
   window.addEventListener('popstate', () => {
-    poppedAt = performance.now()
+    poppedAt = location.pathname === '/' ? performance.now() : -Infinity
   })
 }
 
-function loadWasBackForward() {
+/** This document was loaded with back/forward, and it was loaded on the wall itself. */
+function loadedBackOnWall() {
   try {
     const nav = performance.getEntriesByType('navigation')[0] as
       PerformanceNavigationTiming | undefined
-    return nav?.type === 'back_forward'
+    return nav?.type === 'back_forward' && new URL(nav.name).pathname === '/'
   } catch {
     return false
   }
@@ -37,12 +40,13 @@ function loadWasBackForward() {
 export function returningToWall(): boolean {
   if (typeof window === 'undefined') return false
   if (performance.now() - poppedAt < 3000) return true
-  return !wallShown && loadWasBackForward()
+  return !wallShown && loadedBackOnWall()
 }
 
 /** The wall has been on screen in this document (a later full-load check no longer applies). */
 export function markWallShown() {
   wallShown = true
+  poppedAt = -Infinity
 }
 
 /**
@@ -54,7 +58,7 @@ function initial(): GalleryView {
     const param = new URLSearchParams(location.search).get('view')
     if (param === 'date') return 'row'
     if (param === 'shuffle') return 'grid'
-    if (loadWasBackForward()) {
+    if (loadedBackOnWall()) {
       const saved = JSON.parse(
         sessionStorage.getItem(GALLERY_STORAGE_KEY) ?? 'null',
       )
