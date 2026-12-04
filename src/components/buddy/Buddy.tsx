@@ -31,6 +31,20 @@ function subscribeReduced(onChange: () => void) {
   return () => media.removeEventListener('change', onChange)
 }
 
+function subscribeResize(onChange: () => void) {
+  window.addEventListener('resize', onChange)
+  // A classic scrollbar coming or going (another page, no resize event)
+  // changes the width too.
+  const root = new ResizeObserver(onChange)
+  root.observe(document.documentElement)
+  return () => {
+    window.removeEventListener('resize', onChange)
+    root.disconnect()
+  }
+}
+const viewportWidth = () => viewport().w
+const viewportHeight = () => viewport().h
+
 function hasWebGL2() {
   try {
     const gl = document.createElement('canvas').getContext('webgl2')
@@ -41,10 +55,16 @@ function hasWebGL2() {
   }
 }
 
+function viewport() {
+  return {
+    w: document.documentElement.clientWidth || window.innerWidth,
+    h: window.innerHeight,
+  }
+}
+
 /** Keeps the whole figure on screen. */
-function clamp(x: number, y: number, size: number) {
-  const vw = document.documentElement.clientWidth || window.innerWidth
-  const vh = window.innerHeight
+function clamp(x: number, y: number, size: number, vw?: number, vh?: number) {
+  if (vw === undefined || vh === undefined) ({ w: vw, h: vh } = viewport())
   return {
     x: Math.round(Math.min(Math.max(0, x), Math.max(0, vw - size))),
     y: Math.round(Math.min(Math.max(0, y), Math.max(0, vh - size))),
@@ -127,19 +147,13 @@ function BuddyFigure({ buddy }: { buddy: BuddyState }) {
     }
   }, [buddy.id, reduced, pop])
 
-  // A smaller window: pull the buddy back on screen.
-  useEffect(() => {
-    if (buddy.x === undefined || buddy.y === undefined) return
-    const fit = () => {
-      const el = wrapRef.current
-      if (!el || drag.current) return
-      const at = clamp(buddy.x!, buddy.y!, el.offsetWidth)
-      if (at.x !== buddy.x || at.y !== buddy.y) moveBuddy(at.x, at.y)
-    }
-    fit()
-    window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
-  }, [buddy.x, buddy.y])
+  // A smaller window shows the buddy pulled back on screen, but only in
+  // this window: the saved spot is shared by every open tab (localStorage),
+  // so a narrow tab (a phone-sized DevTools view, say) must never write its
+  // squeezed position back for all the others. Only a drag or the arrow
+  // keys move it for real.
+  const vw = useSyncExternalStore(subscribeResize, viewportWidth, () => 0)
+  const vh = useSyncExternalStore(subscribeResize, viewportHeight, () => 0)
 
   function place(x: number, y: number) {
     const el = wrapRef.current
@@ -232,11 +246,26 @@ function BuddyFigure({ buddy }: { buddy: BuddyState }) {
   if (failed) return null
 
   const placed = buddy.x !== undefined && buddy.y !== undefined
+  // Where it shows in this window: the saved spot, kept on screen. (Its
+  // size follows buddy.module.css: 198px from 768px wide, 144px below. Ask
+  // the same media query: vw leaves out a classic scrollbar, the query
+  // doesn't, so at 768–785px vw alone would undersize it and push it off.)
+  const shown = !placed
+    ? null
+    : vw > 0
+      ? clamp(
+          buddy.x!,
+          buddy.y!,
+          window.matchMedia('(min-width: 768px)').matches ? 198 : 144,
+          vw,
+          vh,
+        )
+      : { x: buddy.x!, y: buddy.y! }
   // Which half of the screen it's in, so the tooltip hangs inwards. The
   // default spot is the bottom-right corner. (It's 144–198px wide.)
   const side =
-    placed && typeof window !== 'undefined'
-      ? buddy.x! + 86 < window.innerWidth / 2
+    shown && typeof window !== 'undefined'
+      ? shown.x + 86 < window.innerWidth / 2
         ? 'left'
         : 'right'
       : 'right'
@@ -246,8 +275,8 @@ function BuddyFigure({ buddy }: { buddy: BuddyState }) {
       ref={wrapRef}
       className={clsx(styles.buddy, pop && styles.pop)}
       style={
-        placed
-          ? { left: buddy.x, top: buddy.y, right: 'auto', bottom: 'auto' }
+        shown
+          ? { left: shown.x, top: shown.y, right: 'auto', bottom: 'auto' }
           : undefined
       }
       data-side={side}
