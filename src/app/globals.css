@@ -13,7 +13,7 @@
     --c-muted: 96 96 106;
     --c-accent: 41 82 255; /* electric blue */
     --c-on-accent: 255 255 255;
-    --c-frame: 14 165 233; /* sky: the flyer frames */
+    --c-frame: 14 165 233; /* sky: photo frames (flyers have none) */
     color-scheme: light;
   }
 
@@ -101,8 +101,111 @@
     animation: gallery-bob 2.4s ease-in-out infinite;
   }
 
+  /* The signposts are the about desktop's icons (Gallery.tsx): a picture
+     with its name underneath. They hop in whole pixels, like a sprite, so
+     the pixel art stays sharp. */
+  .gallery-marker-icon {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    pointer-events: none;
+    animation: gallery-hop 2.4s steps(1, end) infinite;
+  }
+
+  /* Only the picture and the name take the pointer (not while hidden). */
+  .gallery-marker-hit {
+    pointer-events: auto;
+  }
+
+  .gallery-marker[data-state='hidden'] .gallery-marker-hit {
+    pointer-events: none;
+  }
+
+  .gallery-marker-picture {
+    display: block;
+    width: 48px;
+    height: 48px;
+    /* Lifted off the flyers. */
+    filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.35));
+  }
+
+  /* Its name: the desktop's Tahoma on a scrap of paper, so it reads over
+     any flyer. */
+  .gallery-marker-label {
+    max-width: 100%;
+    padding: 1px 4px;
+    font-family: Tahoma, Verdana, 'Segoe UI', Geneva, sans-serif;
+    font-size: 12px;
+    line-height: 15px;
+    white-space: nowrap;
+    color: rgb(var(--c-ink));
+    background: rgb(var(--c-paper) / 0.92);
+    box-shadow: 0 2px 6px -2px rgb(0 0 0 / 0.35);
+    -webkit-font-smoothing: auto;
+  }
+
+  /* Windows' shortcut arrow in the picture's corner, turned to the tile. */
+  .gallery-marker-shortcut {
+    position: absolute;
+    left: -2px;
+    bottom: -2px;
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    background: #fff;
+    box-shadow: inset 0 0 0 1px #0a0a0a;
+  }
+
   .gallery-marker-arrow {
+    fill: #0a0a0a;
     transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  /* Big screens, big posters: three pixels a dot (still whole pixels; the
+     marker's height stays even, so centring it doesn't halve one). */
+  @media (min-width: 1024px) and (min-height: 700px) {
+    .gallery-marker-icon {
+      gap: 4px;
+    }
+
+    .gallery-marker-picture {
+      width: 72px;
+      height: 72px;
+    }
+
+    .gallery-marker-label {
+      font-size: 13px;
+      line-height: 16px;
+    }
+
+    .gallery-marker-shortcut {
+      width: 20px;
+      height: 20px;
+    }
+
+    .gallery-marker-arrow {
+      width: 14px;
+      height: 14px;
+    }
+  }
+
+  /* The desktop's selection, pointed at: the navy dither over the picture,
+     the name in navy. */
+  .gallery-marker [data-dither] {
+    display: none;
+  }
+
+  @media (hover: hover) {
+    .gallery-marker:hover [data-dither] {
+      display: inline;
+    }
+
+    .gallery-marker:hover .gallery-marker-label {
+      color: #fff;
+      background: #000080;
+    }
   }
 }
 
@@ -125,6 +228,21 @@
   }
   50% {
     transform: translateY(-6px) rotate(2deg);
+  }
+}
+
+/* Four frames, 2px apart (steps(1, end) holds each). */
+@keyframes gallery-hop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  25%,
+  75% {
+    transform: translateY(-2px);
+  }
+  50% {
+    transform: translateY(-4px);
   }
 }
 

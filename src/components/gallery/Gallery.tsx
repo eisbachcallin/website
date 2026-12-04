@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { launchFlight } from '@/lib/flyerTransition'
+import { PixelIcon, type IconName } from '@/components/select/desktop/icons'
 import {
   GalleryEngine,
   type GalleryItem,
@@ -37,11 +38,22 @@ interface Props {
   featured: number
 }
 
-/** Floating signposts for the non-flyer tiles. */
-const MARKERS: Record<SpecialKind, { emoji: string; label: string }> = {
-  about: { emoji: '👋', label: 'About us' },
-  camp: { emoji: '🏕️', label: 'Camp' },
-  teaser: { emoji: '👀', label: 'What’s next?' },
+/**
+ * Floating signposts for the non-flyer tiles: the about desktop's program
+ * icons (select/desktop/icons.tsx), named in plain words the way Windows
+ * named its own (My Computer, Recycle Bin), so they say where they go.
+ */
+const MARKERS: Record<SpecialKind, { icon: IconName; label: string }> = {
+  about: { icon: 'residents', label: 'About us' },
+  camp: { icon: 'camp', label: 'Camp' },
+  teaser: { icon: 'pot', label: 'What’s next?' },
+}
+
+/** Their hop, out of step with each other (seconds into it). */
+const HOP_DELAY: Record<SpecialKind, number> = {
+  about: 0,
+  camp: -1.6,
+  teaser: -0.8,
 }
 
 function readSaved(signature: string): Saved | null {
@@ -520,23 +532,38 @@ export default function Gallery({ items, featured }: Props) {
               else engineRef.current?.focusItem(i)
               setHint(false)
             }}
-            // A point (zero size): only the pill hanging off it takes the
-            // pointer, not an invisible pill-sized box beside it.
+            // A point (zero size): only the icon and its name hanging off it
+            // take the pointer (globals.css), not the box round them.
             className='gallery-marker group/marker pointer-events-auto size-0 cursor-pointer overflow-visible transition-opacity duration-300 data-[state=hidden]:pointer-events-none data-[state=hidden]:opacity-0'
           >
-            {/* Anchor: above the poster ("on") or centred on the edge point ("edge"). */}
-            <span className='block w-max -translate-x-1/2 -translate-y-[calc(100%+6px)] transition-transform duration-300 group-data-[state=edge]/marker:-translate-y-1/2'>
-              <span className='gallery-marker-bob flex items-center gap-1.5 whitespace-nowrap rounded-full border border-ink/10 bg-surface/95 py-1.5 pl-2.5 pr-1.5 text-sm font-semibold text-ink shadow-[0_10px_30px_-10px_rgb(0_0_0/0.35)]'>
-                <span aria-hidden className='text-base leading-none'>
-                  {MARKERS[item.kind].emoji}
+            {/* Anchor: above the poster ("on") or centred on the edge point
+                ("edge"). An even, fixed width keeps the pixel art on whole pixels. */}
+            <span className='pointer-events-none block w-24 -translate-x-1/2 -translate-y-[calc(100%+6px)] transition-transform duration-300 group-data-[state=edge]/marker:-translate-y-1/2'>
+              <span
+                className='gallery-marker-bob gallery-marker-icon'
+                style={{ animationDelay: `${HOP_DELAY[item.kind]}s` }}
+              >
+                <span className='gallery-marker-hit relative'>
+                  <PixelIcon
+                    name={MARKERS[item.kind].icon}
+                    className='gallery-marker-picture'
+                  />
+                  {/* Which way the tile is: a shortcut arrow, like Windows
+                      puts on a shortcut's icon, turned to point at it. */}
+                  <span aria-hidden className='gallery-marker-shortcut'>
+                    <svg
+                      viewBox='0 0 12 12'
+                      width={12}
+                      height={12}
+                      className='gallery-marker-arrow'
+                      style={{ transform: 'rotate(var(--angle, 90deg))' }}
+                    >
+                      <path d='M1 5h4V1l6 5-6 5V7H1z' />
+                    </svg>
+                  </span>
                 </span>
-                {MARKERS[item.kind].label}
-                <span
-                  aria-hidden
-                  className='gallery-marker-arrow grid size-6 place-items-center rounded-full bg-accent text-xs text-on-accent'
-                  style={{ transform: 'rotate(var(--angle, 90deg))' }}
-                >
-                  →
+                <span className='gallery-marker-hit gallery-marker-label'>
+                  {MARKERS[item.kind].label}
                 </span>
               </span>
             </span>

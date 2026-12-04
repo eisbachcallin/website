@@ -4,6 +4,7 @@ import { useId } from 'react'
  * The about desktop's icons: 24×24 pixel art, drawn at 48px (two CSS
  * pixels a dot, crisp at any whole device pixel ratio). Each picture is
  * rows of palette letters, '.' clear; it becomes one SVG path per colour.
+ * The home wall's signposts (gallery/Gallery.tsx) use them too.
  */
 
 const PALETTE: Record<string, string> = {
@@ -29,7 +30,9 @@ const PALETTE: Record<string, string> = {
   G: '#3fae4a',
   D: '#1d6b2a',
   B: '#2f5bff',
+  N: '#1a36c4',
   P: '#ffc6e6',
+  W: '#e8eeff',
 }
 
 const ART = {
@@ -140,6 +143,33 @@ const ART = {
     'GGGGGGGGGGGGGGGGGGGGGGGG',
     'GGGGGGGGGGGGGGGGGGGGGGGG',
     'DDDDDDDDDDDDDDDDDDDDDDDD',
+  ],
+  /** What's next: a pot on the boil, someone peeking out under the lid. */
+  pot: [
+    '...........d............',
+    '.......d....d.....d.....',
+    '........d...d....d......',
+    '........d..d.....d......',
+    '..........kkkk..........',
+    '..........kwgk..........',
+    '.......kkkkkkkkkk.......',
+    '....kkwwllllllllggkk....',
+    '.kggggggggggggggggggggk.',
+    '..kkkkkkkkkkkkkkkkkkkk..',
+    '..keeewwwweeeewwwweeek..',
+    '..keewwwwwweewwwwwweek..',
+    '..keewwkkwweewwkkwweek..',
+    '..keewwkkwweewwkkwweek..',
+    '.kWWWWWWWWWWWWWWWWWWWWk.',
+    'kkkBwwBBBBBBBBBBBBBBNkkk',
+    'k.kBwBBBBBBBBBBBBBBNNk.k',
+    'kkkBwBBBBBBBBBBBBBBNNkkk',
+    '..kBBBBBBBBBBBBBBBBNNk..',
+    '..kBBBBBBBBBBBBBBBBNNk..',
+    '...kBBBBBBBBBBBBBBNNk...',
+    '....kkkkkkkkkkkkkkkk....',
+    '.....R.o..oRRo..o.R.....',
+    '....oyyo.oyyyyo.oyyo....',
   ],
 } satisfies Record<string, readonly string[]>
 

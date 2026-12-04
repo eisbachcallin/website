@@ -821,6 +821,7 @@ export class GalleryEngine {
     const r = this.opts.stage.getBoundingClientRect()
     if (!this.opts.stage.isConnected || r.width === 0 || r.height === 0) return
     this.measure()
+    this.forgetMarkerSizes()
     this.cb.onLayout?.()
     this.wake()
   }
@@ -2070,6 +2071,14 @@ export class GalleryEngine {
 
   /* ─────────────────────────────── Markers ────────────────────────────── */
 
+  /** They're bigger on big screens (globals.css): measure them again. */
+  private forgetMarkerSizes() {
+    for (const { el } of this.markers) {
+      const meta = this.markerMeta.get(el)
+      if (meta) meta.hw = 0
+    }
+  }
+
   private findObstacles() {
     this.obstacles = [...document.querySelectorAll<HTMLElement>(OBSTACLES)]
     this.obstaclesAt = performance.now()
@@ -2129,12 +2138,13 @@ export class GalleryEngine {
 
     for (const { item, el } of this.markers) {
       let meta = this.markerMeta.get(el)
-      if (!meta) {
-        const pill = el.querySelector<HTMLElement>('.gallery-marker-bob') ?? el
+      if (!meta?.hw) {
+        // The icon and its name (Gallery.tsx).
+        const body = el.querySelector<HTMLElement>('.gallery-marker-bob') ?? el
         meta = {
-          hw: pill.offsetWidth / 2 || 60,
-          hh: pill.offsetHeight / 2 || 18,
-          angle: Math.PI / 2,
+          hw: body.offsetWidth / 2 || 48,
+          hh: body.offsetHeight / 2 || 34,
+          angle: meta?.angle ?? Math.PI / 2,
         }
         this.markerMeta.set(el, meta)
       }
@@ -2239,9 +2249,12 @@ export class GalleryEngine {
     // A nudge may have pushed one back under the buttons.
     if (obstacles.length) placed.forEach(dodge)
 
+    // On whole device pixels: the markers are pixel art.
+    const dpr = window.devicePixelRatio || 1
+    const snap = (v: number) => (Math.round(v * dpr) / dpr).toFixed(2)
     for (const p of placed) {
       p.el.dataset.state = p.on ? 'on' : 'edge'
-      p.el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`
+      p.el.style.transform = `translate3d(${snap(p.x)}px, ${snap(p.y)}px, 0)`
       p.el.style.setProperty(
         '--angle',
         `${this.markerMeta.get(p.el)!.angle.toFixed(3)}rad`,
