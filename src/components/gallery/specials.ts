@@ -17,7 +17,6 @@ interface Palette {
   muted: string
   accent: string
   onAccent: string
-  frame: string
 }
 
 const W = 640
@@ -34,7 +33,6 @@ function readPalette(): Palette {
     muted: c('muted'),
     accent: c('accent'),
     onAccent: c('on-accent'),
-    frame: c('frame'),
   }
 }
 

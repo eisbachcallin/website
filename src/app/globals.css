@@ -101,9 +101,18 @@
     animation: gallery-bob 2.4s ease-in-out infinite;
   }
 
+  /* The box they hang in: an even width, so centring it on its point
+     doesn't halve a pixel; room for the longest name. */
+  .gallery-marker-box {
+    width: 86px;
+  }
+
   /* The signposts are the about desktop's icons (Gallery.tsx): a picture
      with its name underneath. They hop in whole pixels, like a sprite, so
-     the pixel art stays sharp. */
+     the pixel art stays sharp. Small screens: 44px pictures, a dot 5.5
+     device pixels on a 3x phone: not whole, but crisp (crispEdges) and
+     evenly 5, 6, 5, 6. The marker is an even 62px tall, so centring it
+     doesn't halve a pixel either. */
   .gallery-marker-icon {
     display: flex;
     flex-direction: column;
@@ -124,8 +133,8 @@
 
   .gallery-marker-picture {
     display: block;
-    width: 48px;
-    height: 48px;
+    width: 44px;
+    height: 44px;
     /* Lifted off the flyers. */
     filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.35));
   }
@@ -136,8 +145,8 @@
     max-width: 100%;
     padding: 1px 4px;
     font-family: Tahoma, Verdana, 'Segoe UI', Geneva, sans-serif;
-    font-size: 12px;
-    line-height: 15px;
+    font-size: 11px;
+    line-height: 13px;
     white-space: nowrap;
     color: rgb(var(--c-ink));
     background: rgb(var(--c-paper) / 0.92);
@@ -152,42 +161,43 @@
     bottom: -2px;
     display: grid;
     place-items: center;
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
     background: #fff;
     box-shadow: inset 0 0 0 1px #0a0a0a;
   }
 
   .gallery-marker-arrow {
+    width: 10px;
+    height: 10px;
     fill: #0a0a0a;
     transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
   }
 
-  /* Big screens, big posters: three pixels a dot (still whole pixels; the
-     marker's height stays even, so centring it doesn't halve one). */
+  /* Big screens: 54px pictures, a dot 4.5 device pixels on a 2x screen
+     (crisp, evenly 4, 5, 4, 5). Still an even 72px tall. */
   @media (min-width: 1024px) and (min-height: 700px) {
-    .gallery-marker-icon {
-      gap: 4px;
+    .gallery-marker-box {
+      width: 72px;
     }
 
     .gallery-marker-picture {
-      width: 72px;
-      height: 72px;
+      width: 54px;
+      height: 54px;
     }
 
     .gallery-marker-label {
-      font-size: 13px;
-      line-height: 16px;
+      font-size: 10px;
     }
 
     .gallery-marker-shortcut {
-      width: 20px;
-      height: 20px;
+      width: 15px;
+      height: 15px;
     }
 
     .gallery-marker-arrow {
-      width: 14px;
-      height: 14px;
+      width: 11px;
+      height: 11px;
     }
   }
 

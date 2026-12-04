@@ -94,12 +94,7 @@ function readColors() {
       .map(Number)
     return [r / 255, g / 255, b / 255]
   }
-  return { bg: rgb('paper'), border: rgb('frame'), ink: rgb('ink') }
-}
-
-/** How strong the backdrop's dots are: light ink on dark paper reads louder. */
-function ditherAlpha() {
-  return document.documentElement.dataset.theme === 'dark' ? 0.045 : 0.06
+  return { bg: rgb('paper'), ink: rgb('ink') }
 }
 
 export function formatDate(iso: string) {
@@ -259,7 +254,7 @@ export default function Gallery({ items, featured }: Props) {
       canvas: ditherCanvas,
       camera: () => engine.drift(),
     })
-    dither?.setColors(readColors().ink, ditherAlpha())
+    dither?.matchTheme()
     const startDither = () => {
       if (!dither || document.documentElement.dataset.intro === 'play') return
       dither.start()
@@ -370,7 +365,7 @@ export default function Gallery({ items, featured }: Props) {
       theme = root.dataset.theme
       const colors = readColors()
       engine.setColors(colors)
-      dither?.setColors(colors.ink, ditherAlpha())
+      dither?.matchTheme()
       paint()
     })
     themeObserver.observe(document.documentElement, {
@@ -537,8 +532,9 @@ export default function Gallery({ items, featured }: Props) {
             className='gallery-marker group/marker pointer-events-auto size-0 cursor-pointer overflow-visible transition-opacity duration-300 data-[state=hidden]:pointer-events-none data-[state=hidden]:opacity-0'
           >
             {/* Anchor: above the poster ("on") or centred on the edge point
-                ("edge"). An even, fixed width keeps the pixel art on whole pixels. */}
-            <span className='pointer-events-none block w-24 -translate-x-1/2 -translate-y-[calc(100%+6px)] transition-transform duration-300 group-data-[state=edge]/marker:-translate-y-1/2'>
+                ("edge"). An even, fixed width keeps the pixel art on whole pixels
+                (globals.css). */}
+            <span className='gallery-marker-box pointer-events-none block -translate-x-1/2 -translate-y-[calc(100%+6px)] transition-transform duration-300 group-data-[state=edge]/marker:-translate-y-1/2'>
               <span
                 className='gallery-marker-bob gallery-marker-icon'
                 style={{ animationDelay: `${HOP_DELAY[item.kind]}s` }}

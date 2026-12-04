@@ -4,20 +4,6 @@ import { Dither } from '@/components/gallery/dither'
 import clsx from 'clsx'
 import { useEffect, useRef, useState } from 'react'
 
-/** The ink token (RGB channels) as 0..1 floats for WebGL. */
-function readInk(): [number, number, number] {
-  const [r = 0, g = 0, b = 0] = getComputedStyle(document.documentElement)
-    .getPropertyValue('--c-ink')
-    .trim()
-    .split(/\s+/)
-    .map(Number)
-  return [r / 255, g / 255, b / 255]
-}
-
-/** Light ink on dark paper reads louder, so it's a touch weaker at night. */
-const strength = () =>
-  document.documentElement.dataset.theme === 'dark' ? 0.045 : 0.06
-
 /**
  * The flyer wall's quiet backdrop (slow smoky noise as sparse dither dots in
  * the ink colour) for any page: fixed behind everything, fades in once it
@@ -42,7 +28,8 @@ export default function DitherBackdrop({
     // It holds still by itself while motion is paused or reduced.
     const dither = Dither.create({ canvas })
     if (!dither) return
-    dither.setColors(readInk(), strength())
+    // The same dots as the wall's, per theme (ditherTone in dither.ts).
+    dither.matchTheme()
     dither.start()
     // Fade in from the first drawn frame on.
     const raf = requestAnimationFrame(() => setShown(true))
@@ -52,7 +39,7 @@ export default function DitherBackdrop({
     const observer = new MutationObserver(() => {
       if (root.dataset.theme === theme) return
       theme = root.dataset.theme
-      dither.setColors(readInk(), strength())
+      dither.matchTheme()
     })
     observer.observe(root, {
       attributes: true,

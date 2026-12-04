@@ -104,6 +104,28 @@ export interface DitherOptions {
 
 type Rgb = [number, number, number]
 
+/**
+ * How the dots look in each theme, for every page that has the backdrop
+ * (the wall, event pages, /about, /camp): the ink colour, this strong. Dark
+ * paper swallows faint dots (screens crush their darkest greys), so at
+ * night they're stronger to read about as subtly as by day.
+ */
+const STRENGTH = { light: 0.06, dark: 0.085 }
+
+/** The current theme's dots: ink (0..1 floats) and strength. */
+export function ditherTone(): { ink: Rgb; alpha: number } {
+  const root = document.documentElement
+  const [r = 0, g = 0, b = 0] = getComputedStyle(root)
+    .getPropertyValue('--c-ink')
+    .trim()
+    .split(/\s+/)
+    .map(Number)
+  return {
+    ink: [r / 255, g / 255, b / 255],
+    alpha: root.dataset.theme === 'dark' ? STRENGTH.dark : STRENGTH.light,
+  }
+}
+
 /** CSS pixels per backdrop pixel, nudged so it's a whole number of device pixels. */
 const PIXEL = 2
 /** How much of the wall's movement the backdrop follows. */
@@ -235,8 +257,9 @@ export class Dither {
     gl.bindVertexArray(null)
   }
 
-  /** Ink colour (0..1 floats) and how strong the dots are. */
-  setColors(ink: Rgb, alpha: number) {
+  /** Take on the current theme's dots (see ditherTone); again on a theme switch. */
+  matchTheme() {
+    const { ink, alpha } = ditherTone()
     this.ink = ink
     this.alpha = alpha
     this.dirty = true

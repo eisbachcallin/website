@@ -47,7 +47,6 @@ export interface FrameParams {
   /** How strongly posters sink into the paper on the way to the rim (0..1). */
   fog: number
   bg: [number, number, number]
-  border: [number, number, number]
   ink: [number, number, number]
   /** Seconds, drives the glitch flicker. */
   time: number
@@ -134,7 +133,6 @@ uniform sampler2D uTex;
 uniform float uTexMix;
 uniform vec4 uUvRect;
 uniform vec3 uBg;
-uniform vec3 uBorder;
 uniform vec3 uInk;
 uniform float uAlpha;
 uniform float uFog;
@@ -175,15 +173,19 @@ const float R = 0.165;  // eye radius, in tile widths
 const float PR = 0.078; // pupil radius
 const vec3 PUPIL = vec3(0.067, 0.067, 0.078); // dark in both themes: the eyeball is always white
 
+// A plain white eyeball in a dark ring. Blinking, a lid in the tile's own
+// colour, a shade darker, comes down over it; open, the lid sits clear above
+// the eye, so not a hair of it shows.
 void eye(vec2 p, vec2 c, vec2 look, inout vec3 col) {
   float d = length(p - c);
   float aa = max(fwidth(d), 1e-4);
   float outline = 1.0 - smoothstep(R + 0.014 - aa, R + 0.014 + aa, d);
   float inside = 1.0 - smoothstep(R - aa, R + aa, d);
+  vec3 lidCol = col * 0.8;
   col = mix(col, PUPIL, outline);
-  float lid = c.y - R + 2.0 * R * uBlink;
+  float lid = mix(c.y - R - 4.0 * aa, c.y + R, uBlink);
   float open = smoothstep(lid - aa, lid + aa, p.y);
-  col = mix(col, mix(uBorder, vec3(1.0), open), inside);
+  col = mix(col, mix(lidCol, vec3(1.0), open), inside);
   vec2 pc = c + look * (R - PR - 0.018);
   float dp = length(p - pc);
   float pupil = (1.0 - smoothstep(PR - aa, PR + aa, dp)) * inside * open;
@@ -213,7 +215,8 @@ void main() {
     outColor = vec4(0.0, 0.0, 0.0, a);
     return;
   }
-  vec3 empty = mix(uBg, uBorder, 0.14);
+  // Still loading: a faint grey card.
+  vec3 empty = mix(uBg, uInk, 0.07);
   vec3 col = empty;
   // Pop-in glitch: a few horizontal slices jump sideways, colours split.
   vec2 uv = vUv;
@@ -303,7 +306,6 @@ const UNIFORMS = [
   'uTexMix',
   'uUvRect',
   'uBg',
-  'uBorder',
   'uInk',
   'uAlpha',
   'uFog',
@@ -439,7 +441,6 @@ export class Renderer {
     gl.uniform1f(u.uR, Math.max(1, frame.R))
     gl.uniform1f(u.uS, Math.max(1, frame.s))
     gl.uniform3fv(u.uBg, frame.bg)
-    gl.uniform3fv(u.uBorder, frame.border)
     gl.uniform3fv(u.uInk, frame.ink)
     gl.uniform1f(u.uFog, frame.fog)
     gl.uniform1f(u.uTime, frame.time % 1000)

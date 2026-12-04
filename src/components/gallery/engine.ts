@@ -109,7 +109,6 @@ export interface EngineOptions {
   holdIntro?: boolean
   colors: {
     bg: [number, number, number]
-    border: [number, number, number]
     ink: [number, number, number]
   }
   callbacks: EngineCallbacks
@@ -2034,7 +2033,6 @@ export class GalleryEngine {
       time: performance.now() / 1000,
       foilTilt: this.still ? 0 : FOIL_TILT,
       bg: this.colors.bg,
-      border: this.colors.border,
       ink: this.colors.ink,
     }
   }
@@ -2142,8 +2140,8 @@ export class GalleryEngine {
         // The icon and its name (Gallery.tsx).
         const body = el.querySelector<HTMLElement>('.gallery-marker-bob') ?? el
         meta = {
-          hw: body.offsetWidth / 2 || 48,
-          hh: body.offsetHeight / 2 || 34,
+          hw: body.offsetWidth / 2 || 43,
+          hh: body.offsetHeight / 2 || 31,
           angle: meta?.angle ?? Math.PI / 2,
         }
         this.markerMeta.set(el, meta)
