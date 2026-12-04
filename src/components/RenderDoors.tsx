@@ -4,6 +4,7 @@ import {
   formatTime,
   type DoorsInfo,
 } from './event/facts'
+import { type } from './type/type'
 
 /**
  * Doors and entry. Shown on the event ticket; an MDX file can also place it
@@ -17,13 +18,13 @@ export default function RenderDoors({ timeDoors, price, before }: DoorsInfo) {
   return (
     <dl className='not-prose flex flex-wrap gap-x-6 gap-y-2'>
       <div>
-        <dt className='text-xs text-muted'>Doors</dt>
+        <dt className={type.meta}>Doors</dt>
         <dd className='font-mono text-lg font-medium tabular-nums leading-7 tracking-tight'>
           {formatTime(timeDoors)}
         </dd>
       </div>
       <div className='min-w-0'>
-        <dt className='text-xs text-muted'>Entry</dt>
+        <dt className={type.meta}>Entry</dt>
         <dd className='flex flex-wrap items-baseline gap-x-2'>
           <span
             className={
@@ -35,7 +36,7 @@ export default function RenderDoors({ timeDoors, price, before }: DoorsInfo) {
             {entry.label}
           </span>
           {before && early && deadline && (
-            <span className='text-xs text-muted'>
+            <span className={type.meta}>
               <span
                 className={early.numeric ? 'font-mono tabular-nums' : undefined}
               >

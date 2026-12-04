@@ -1,0 +1,109 @@
+/*
+ * /camp, set like the about page: the text column on the left (same place,
+ * same width, so switching tabs keeps the title where it was), the photos on
+ * the rest of the screen. Phones: the text first, so the thanks and the
+ * email are on the first screen, then the photos in two columns.
+ *
+ * The photos come in four runs of three that add up to the same height
+ * (page.tsx), so the columns end together: four side by side on a laptop,
+ * merged into two on narrower screens.
+ */
+
+.camp {
+  position: relative;
+  padding: 4.5rem 16px 1rem;
+}
+
+.text {
+  max-width: 34rem;
+  margin: 0 auto;
+}
+
+.photos {
+  --gx: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gx);
+  margin-top: 2.5rem;
+}
+
+/* Two runs a column; a run is three photos. */
+.pair,
+.run {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gx);
+}
+
+.photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: rgb(var(--c-ink) / 0.06);
+}
+
+/* Photos keep the 1px frame (sky by day, fuchsia by night), like the about
+   page's; only flyers go without. */
+.framed {
+  border: 1px solid rgb(var(--c-frame));
+}
+
+@media (min-width: 768px) {
+  .camp {
+    /* The about page's numbers (desktop.module.css). */
+    --top: 72px;
+    --bottom: 1.5rem;
+    --pad: clamp(16px, 2.6vw, 40px);
+    --gap: clamp(20px, 2.5vw, 44px);
+    --text-w: clamp(290px, 30vw, 28rem);
+    display: grid;
+    grid-template-columns: var(--text-w) minmax(0, 1fr);
+    column-gap: var(--gap);
+    min-height: 100dvh;
+    padding: 0 var(--pad);
+  }
+
+  /* Stays in view while the photos scroll (when they do), vertically
+     centred like the about page's column. At the bottom, room for the round
+     display buttons fixed in the bottom-left corner (pause and theme). */
+  .text {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    max-width: none;
+    margin: 0;
+    padding: calc(var(--top) + 4px) 0
+      calc(max(0.875rem, env(safe-area-inset-bottom)) + 6.25rem);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .textInner {
+    margin-block: auto;
+  }
+
+  .photos {
+    align-self: center;
+    margin: 0;
+    padding: var(--top) 0 var(--bottom);
+  }
+}
+
+/* Four columns, as large as fit on one screen: a run is about 3.01 times
+   as tall as it is wide. */
+@media (min-width: 1024px) {
+  .photos {
+    --avail: calc(100dvh - var(--top) - var(--bottom));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    max-width: calc((var(--avail) - 2 * var(--gx)) * 4 / 3.02 + 3 * var(--gx));
+    justify-self: center;
+  }
+
+  /* Each run is a column of its own. */
+  .pair {
+    display: contents;
+  }
+}

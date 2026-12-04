@@ -1,13 +1,11 @@
 'use client'
 
+import { pill } from '@/components/type/type'
 import { isUpcoming } from '@/lib/upcoming'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { buildIcs, icsDataUrl, type CalendarEvent } from './ics'
 
 const noop = () => () => {}
-
-const pill =
-  'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-medium transition duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none'
 
 /**
  * "Add to calendar" and "Share", for parties still ahead. Like the sticker,
@@ -64,7 +62,7 @@ export default function TicketActions({
       <a
         href={calendarHref}
         download={`eisbach-callin-${event.slug}.ics`}
-        className={`${pill} bg-ink text-paper hover:-translate-y-0.5 hover:-rotate-1`}
+        className={pill({ tone: 'solid' })}
       >
         <svg
           viewBox='0 0 20 20'
@@ -83,7 +81,7 @@ export default function TicketActions({
       <button
         type='button'
         onClick={share}
-        className={`${pill} cursor-pointer border border-ink/15 hover:bg-ink/[0.06]`}
+        className={`${pill()} cursor-pointer`}
       >
         <svg
           viewBox='0 0 20 20'

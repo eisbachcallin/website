@@ -1,5 +1,12 @@
 import Page from '@/components/layout/Page'
 import DancingClown from '@/components/three/DancingClown'
+import {
+  Actions,
+  Lead,
+  PageHeader,
+  pill,
+  Tagline,
+} from '@/components/type/type'
 import clsx from 'clsx'
 import type { Metadata } from 'next'
 import Link from 'next/link'
@@ -15,43 +22,39 @@ export default function NotFound() {
   return (
     <Page className='flex min-h-dvh flex-col justify-center'>
       <div className='grid items-center gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16'>
+        {/* Set like the about and camp pages' text (type/type.tsx). Its
+            titles use the root layout's Inter, which isn't preloaded:
+            importing layout/displayFont here would preload it everywhere. */}
         <div>
-          <p
-            className={clsx(
-              'inline-flex rotate-[-3deg] rounded-full bg-accent px-3 py-1 font-mono text-sm font-semibold tabular-nums text-on-accent transition-transform duration-500 hover:rotate-[4deg] hover:scale-105 motion-reduce:transition-none',
-              bounce,
-            )}
-          >
-            404
-          </p>
-          <h1 className='mt-5 text-balance font-display text-5xl font-bold leading-[0.95] tracking-[-0.045em] sm:text-7xl'>
-            This page doesn’t exist.
-          </h1>
-          <p className='mt-5 max-w-md text-pretty text-base leading-relaxed text-ink/85 sm:text-lg'>
-            Check home to find all upcoming or past Eisbach Callin events.
-          </p>
-          <Link
-            href='/'
-            className='group mt-8 inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 font-medium text-paper transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
-          >
-            <span
-              aria-hidden
-              className={clsx(
-                'transition-transform duration-300 group-hover:-translate-x-1',
-                bounce,
-              )}
-            >
-              ←
-            </span>
-            Back to the flyers
-          </Link>
+          <PageHeader
+            eyebrow='404 · Not found'
+            title='This page doesn’t exist.'
+          />
+          <Lead className='max-w-md'>
+            Check home to find all upcoming or past{' '}
+            <span className='whitespace-nowrap'>Eisbach Callin</span> events.
+          </Lead>
+          <Actions className='mt-5'>
+            <Link href='/' className={pill({ tone: 'solid' })}>
+              <span
+                aria-hidden
+                className={clsx(
+                  'transition-transform duration-300 group-hover:-translate-x-1 motion-reduce:transition-none',
+                  bounce,
+                )}
+              >
+                ←
+              </span>
+              Back to the flyers
+            </Link>
+          </Actions>
         </div>
 
         <figure className='mx-auto w-full max-w-[min(100%,66dvh)]'>
           <DancingClown />
-          {/* The punchline, same treatment as the tagline on flyer-only event pages. */}
-          <figcaption className='-mt-2 text-balance text-right font-display text-3xl font-bold leading-[0.98] tracking-[-0.035em] text-accent sm:text-4xl'>
-            Don’t act like a clown, dance like one.
+          {/* The punchline, the tagline of flyer-only event pages. */}
+          <figcaption className='-mt-2 text-right'>
+            <Tagline>Don’t act like a clown, dance like one.</Tagline>
           </figcaption>
         </figure>
       </div>

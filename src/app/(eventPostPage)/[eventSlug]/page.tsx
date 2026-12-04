@@ -2,8 +2,8 @@ import EventStage from '@/components/event/EventStage'
 import EventTicket from '@/components/event/EventTicket'
 import { readEventFacts } from '@/components/event/facts'
 import { RenderMdx } from '@/components/RenderMDX'
+import { Body, PageHeader, Section, Tagline } from '@/components/type/type'
 import { getAllEvents, getEventBySlug } from '@/lib/events'
-import clsx from 'clsx'
 import { format, parseISO } from 'date-fns'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
@@ -67,24 +67,14 @@ export default async function EventPostPage({ params }: Props) {
       height={size.height}
       caption={formatEventDate(event.date)}
     >
-      <header>
-        <h1
-          className={clsx(
-            'text-balance font-display font-bold leading-[0.98] tracking-[-0.035em]',
-            // Inter is wide: long titles step down so they stay at two lines.
-            title.length > 40
-              ? 'text-[1.875rem] lg:text-[2.125rem]'
-              : 'text-[2.25rem] lg:text-[2.75rem]',
-          )}
-        >
-          {title}
-        </h1>
+      {/* No eyebrow: the ticket right under the title carries the date. */}
+      <PageHeader title={title}>
         {!descriptionIsVenue && (
-          <p className='mt-2 text-sm leading-relaxed text-muted'>
+          <Body muted className='mt-2'>
             {description}
-          </p>
+          </Body>
         )}
-      </header>
+      </PageHeader>
 
       <EventTicket
         slug={event.slug}
@@ -108,20 +98,21 @@ export default async function EventPostPage({ params }: Props) {
 /** Most events (37 of 55) are just a flyer: give those pages something to hold on to. */
 function ArchiveNote({ oldest }: { oldest: boolean }) {
   return (
-    <section className='mt-5 border-t border-ink/10 pt-4'>
-      <h2 className='text-[13px] font-semibold text-muted'>
-        {oldest ? 'The oldest flyer in the box' : 'Just the flyer for this one'}
-      </h2>
-      <p className='mt-1.5 text-sm leading-relaxed text-ink/85'>
+    <Section
+      label={
+        oldest ? 'The oldest flyer in the box' : 'Just the flyer for this one'
+      }
+    >
+      <Body>
         {oldest
           ? 'Eisbach Callin has been going since 2010, and this is the earliest poster that survived. '
           : 'No lineup or write-up survived from this night, only the poster. '}
         Click it for a closer look. If you were there, you know.
-      </p>
-      <p className='mt-4 text-balance font-display text-[1.625rem] font-bold leading-[0.98] tracking-[-0.03em] text-accent'>
+      </Body>
+      <Tagline className='pt-1.5'>
         Don’t act like a clown, dance like one.
-      </p>
-    </section>
+      </Tagline>
+    </Section>
   )
 }
 
