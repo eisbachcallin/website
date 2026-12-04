@@ -153,7 +153,7 @@ export default function InteractiveFlyer({
             height={height}
             alt={`Flyer: ${title}`}
             sizes={SIZES}
-            className='block size-full border border-frame bg-surface object-cover'
+            className='block size-full bg-surface object-cover'
           />
           <span
             aria-hidden
@@ -336,7 +336,7 @@ function Lightbox({
               : undefined,
           } as CSSProperties
         }
-        className='relative w-[min(100%,calc((100dvh_-_8.5rem)*var(--ar)))] origin-top-left overflow-hidden border border-frame bg-surface bg-[length:100%_100%] shadow-[0_40px_120px_-40px_rgb(0_0_0/0.6)]'
+        className='relative w-[min(100%,calc((100dvh_-_8.5rem)*var(--ar)))] origin-top-left overflow-hidden bg-surface bg-[length:100%_100%] shadow-[0_40px_120px_-40px_rgb(0_0_0/0.6)]'
       >
         <button
           ref={loupeRef}

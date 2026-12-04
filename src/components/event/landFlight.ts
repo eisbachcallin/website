@@ -101,8 +101,7 @@ export function landFlight({
     width: '100%',
     height: '100%',
     objectFit: 'cover',
-    boxSizing: 'border-box',
-    border: '1px solid rgb(var(--c-frame))',
+    // No frame, like the poster it lands on.
     background: 'rgb(var(--c-surface))',
   })
   clip.append(img)

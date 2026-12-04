@@ -23,7 +23,7 @@ const config = {
         muted: token('muted'), // secondary text
         accent: token('accent'), // links, highlights, stickers
         'on-accent': token('on-accent'), // text on accent
-        frame: token('frame'), // flyer frames: sky by day, fuchsia by night
+        frame: token('frame'), // photo frames: sky by day, fuchsia by night
       },
       // Legacy names (used by the camp/admin pages), mapped onto the tokens above.
       backgroundColor: {

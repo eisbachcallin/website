@@ -31,7 +31,12 @@ mdxMeta:
 Optional text about the night.
 
 <RenderDoors timeDoors='23' price='10' />
-<RenderLocation venueName='Sunny Red' address='Feierwerk Hansastr. 39' city='Munich' mapUrl='https://goo.gl/maps/…' />
+<RenderLocation
+  venueName='Sunny Red'
+  address='Feierwerk Hansastr. 39'
+  city='Munich'
+  mapUrl='https://goo.gl/maps/…'
+/>
 <RenderArtists artists={[{ name: 'Miso' }, { name: 'Noise Colors' }]} />
 ```
 
@@ -69,5 +74,6 @@ Colours are theme tokens (RGB channels in `src/app/globals.css`, used through
 Tailwind as `paper`, `surface`, `ink`, `muted`, `accent`, `on-accent` and
 `frame`), switched by `[data-theme]` for light and dark. Type is Instrument
 Sans for text, Inter (`font-display`, bold and tightly tracked) for titles,
-and Geist Mono only for dates, times and prices. Flyers and photos keep sharp corners and a 1px `frame`
-border; UI elements are rounded.
+and Geist Mono only for dates, times and prices. Flyers and photos keep sharp
+corners; flyers have no border (a soft resting shadow sets them off the
+paper), photos a 1px `frame` border. UI elements are rounded.

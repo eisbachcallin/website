@@ -54,7 +54,9 @@ export default function FallbackGrid({
               ? { target: '_blank', rel: 'noopener noreferrer' }
               : {})}
             className={clsx(
-              'group relative block aspect-din overflow-hidden border border-frame transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-rotate-1 hover:scale-[1.02]',
+              // No frame: the wall's resting shadow (renderer.ts) at this
+              // size sets a pale flyer off the paper.
+              'group relative block aspect-din overflow-hidden shadow-[0_6px_10px_-3px_rgb(0_0_0/var(--rest-shade))] transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] [--rest-shade:0.42] hover:-rotate-1 hover:scale-[1.02] dark:[--rest-shade:0.75]',
               item.kind === 'teaser' && 'bg-accent text-on-accent',
             )}
           >

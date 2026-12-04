@@ -137,7 +137,6 @@ uniform vec3 uBg;
 uniform vec3 uBorder;
 uniform vec3 uInk;
 uniform float uAlpha;
-uniform float uDpr;
 uniform float uFog;
 uniform float uHW;      // tile height / width
 uniform float uEyes;    // 1: draw googly eyes
@@ -266,12 +265,12 @@ void main() {
     eye(p, vec2(0.31, y), uPupils.xy, col);
     eye(p, vec2(0.69, y), uPupils.zw, col);
   }
-  // 1 CSS px border that stays crisp however the lens stretches the tile.
+  // No frame: the poster runs to its edge, anti-aliased over its outermost
+  // device pixel so it stays crisp however the lens stretches the tile (the
+  // resting shadow sets it off the paper).
   vec2 fw = max(fwidth(vUv), vec2(1e-6));
   vec2 dpx = min(vUv, 1.0 - vUv) / fw;
   float edge = min(dpx.x, dpx.y);
-  float bw = max(1.0, uDpr);
-  col = mix(col, uBorder, 1.0 - smoothstep(bw - 0.5, bw + 0.5, edge));
   // On the way round the ball posters sink into the paper, which sells the
   // curve, and thin out so the dithered backdrop shows through; just before
   // the rim they are gone, so it never shows a hard edge.
@@ -307,7 +306,6 @@ const UNIFORMS = [
   'uBorder',
   'uInk',
   'uAlpha',
-  'uDpr',
   'uFog',
   'uHW',
   'uEyes',
@@ -335,7 +333,6 @@ export class Renderer {
   private u = {} as Record<UniformName, WebGLUniformLocation | null>
   private width = 1
   private height = 1
-  private dpr = 1
 
   static create(canvas: HTMLCanvasElement): Renderer | null {
     const gl = canvas.getContext('webgl2', {
@@ -413,7 +410,6 @@ export class Renderer {
   resize(width: number, height: number, dpr: number) {
     this.width = width
     this.height = height
-    this.dpr = dpr
     const canvas = this.gl.canvas as HTMLCanvasElement
     const w = Math.max(1, Math.round(width * dpr))
     const h = Math.max(1, Math.round(height * dpr))
@@ -445,7 +441,6 @@ export class Renderer {
     gl.uniform3fv(u.uBg, frame.bg)
     gl.uniform3fv(u.uBorder, frame.border)
     gl.uniform3fv(u.uInk, frame.ink)
-    gl.uniform1f(u.uDpr, this.dpr)
     gl.uniform1f(u.uFog, frame.fog)
     gl.uniform1f(u.uTime, frame.time % 1000)
     gl.uniform1i(u.uTex, 0)
