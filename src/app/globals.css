@@ -13,7 +13,7 @@
     --c-muted: 96 96 106;
     --c-accent: 41 82 255; /* electric blue */
     --c-on-accent: 255 255 255;
-    --c-frame: 14 165 233; /* sky: photo frames (flyers have none) */
+    --c-frame: 14 165 233; /* sky: the admin pages' borders (border-default, stroke-default); no image has a frame */
     color-scheme: light;
   }
 
@@ -415,4 +415,111 @@ html[data-intro='leave'] .intro {
     calc(var(--intro-size) * var(--intro-depth) / -2 / var(--intro-units))
   );
   opacity: 0.35;
+}
+
+/* ───────────── 404: Nobody, the secret clown (src/components/notfound) ───────────── */
+/* Here, not in a CSS module: the root not-found ships with every page, and
+   its module's stylesheet was preloaded (and left unused) on all of them. */
+
+/* The canvas host; the canvas fills it. A soft shadow lifts the figure
+   off the page, like the buddy's. */
+.nobody-host {
+  filter: drop-shadow(0 14px 22px rgb(0 0 0 / 0.16));
+}
+
+/* The about select's Select button (win98.module.css, `.button` with
+   `data-default`): grey, bevelled, Tahoma bold, a black outline as the
+   default button. Fixed colours, the same in light and dark mode. */
+.nobody-button {
+  --w-face: #c0c0c0;
+  --w-hi: #ffffff;
+  --w-light: #dfdfdf;
+  --w-shadow: #808080;
+  --w-dark: #0a0a0a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 104px;
+  min-height: 34px;
+  padding: 0 16px;
+  font-family: Tahoma, Verdana, 'Segoe UI', Geneva, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: #000;
+  background: var(--w-face);
+  box-shadow:
+    0 0 0 1px var(--w-dark),
+    inset -1px -1px var(--w-dark),
+    inset 1px 1px var(--w-hi),
+    inset -2px -2px var(--w-shadow),
+    inset 2px 2px var(--w-light);
+  cursor: pointer;
+  -webkit-font-smoothing: auto;
+}
+
+.nobody-button:active {
+  box-shadow:
+    0 0 0 1px var(--w-dark),
+    inset 1px 1px var(--w-shadow),
+    inset -1px -1px var(--w-shadow);
+}
+
+.nobody-button:active > * {
+  transform: translate(1px, 1px);
+}
+
+.nobody-button:focus-visible {
+  outline: none;
+}
+
+.nobody-button:focus-visible > .nobody-label {
+  outline: 1px dotted #000;
+  outline-offset: 3px;
+}
+
+/* "Nobody / selected!": pops in over the clown, holds, fades. No flash.
+   (The select's banner, select.module.css.) */
+.nobody-banner {
+  animation: nobody-banner 1.9s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes nobody-banner {
+  0% {
+    opacity: 0;
+    transform: scale(0.6) rotate(-4deg);
+  }
+  14% {
+    opacity: 1;
+    transform: scale(1) rotate(-2deg);
+  }
+  82% {
+    opacity: 1;
+    transform: scale(1) rotate(-2deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.04) rotate(-2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nobody-banner {
+    animation: nobody-banner-still 1.6s linear both;
+  }
+}
+
+/* Motion paused: every animation would jump to its end, and this one ends
+   faded out. Shown still instead, until it goes (SecretClown.tsx). */
+html[data-motion='paused'] .nobody-banner {
+  animation: none;
+}
+
+@keyframes nobody-banner-still {
+  0%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }

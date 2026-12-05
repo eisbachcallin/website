@@ -13,6 +13,20 @@ export const CHARACTER_IDS = [
 
 export type CharacterId = (typeof CHARACTER_IDS)[number]
 
+/**
+ * The secret one: not a resident, so never in the ring, the residents list,
+ * the stats or the homepage tile. Only a 404 page shows him, and pressing
+ * Select there makes him the visitor's buddy.
+ */
+export const SECRET_ID = 'nobody'
+export type SecretId = typeof SECRET_ID
+export const SECRET_NAME = 'Nobody'
+
+/** Anyone who can follow the visitor around: a resident or the secret one. */
+export type BuddyId = CharacterId | SecretId
+
+export const isSecret = (id: string): id is SecretId => id === SECRET_ID
+
 export interface CharacterContext {
   /** Visitors who prefer less motion: hold a still, characteristic pose. */
   reducedMotion: boolean

@@ -1,6 +1,7 @@
 'use client'
 
 import { Glyph } from '@/components/select/desktop/glyphs'
+import { isSecret } from '@/components/select/types'
 import clsx from 'clsx'
 import { usePathname, useRouter } from 'next/navigation'
 import {
@@ -14,6 +15,8 @@ import {
 import styles from './buddy.module.css'
 import type { BuddyStage } from './buddyStage'
 import {
+  NOBODY_HOME,
+  NOT_FOUND_MARK,
   OPEN_RESIDENTS,
   dismissBuddy,
   moveBuddy,
@@ -75,7 +78,8 @@ function clamp(x: number, y: number, size: number, vw?: number, vh?: number) {
  * The resident picked on /about, following the visitor around the site: a
  * small 3D figure idling in a corner. Drag it anywhere; a click (or Enter)
  * goes back to the residents; × sends it home. Mounted once in the root
- * layout, so it stays put across pages.
+ * layout, so it stays put across pages. The secret one (Nobody, picked on
+ * a 404 page) goes back to a page that doesn't exist instead.
  */
 export default function Buddy() {
   const buddy = useSyncExternalStore(subscribeBuddy, readBuddy, () => null)
@@ -209,6 +213,13 @@ function BuddyFigure({ buddy }: { buddy: BuddyState }) {
   }
 
   function goToResidents() {
+    if (isSecret(buddy.id)) {
+      // Already on a 404 page: he just takes a bow.
+      if (document.querySelector(`[${NOT_FOUND_MARK}]`))
+        stageRef.current?.greet()
+      else router.push(NOBODY_HOME)
+      return
+    }
     if (pathname === '/about') {
       window.dispatchEvent(
         new CustomEvent(OPEN_RESIDENTS, { detail: { id: buddy.id } }),
@@ -244,6 +255,8 @@ function BuddyFigure({ buddy }: { buddy: BuddyState }) {
   }
 
   if (failed) return null
+
+  const secret = isSecret(buddy.id)
 
   const placed = buddy.x !== undefined && buddy.y !== undefined
   // Where it shows in this window: the saved spot, kept on screen. (Its
@@ -289,7 +302,11 @@ function BuddyFigure({ buddy }: { buddy: BuddyState }) {
     >
       <button
         type='button'
-        aria-label={`${buddy.name} is following you — back to the residents`}
+        aria-label={
+          secret
+            ? `${buddy.name} is following you — back to the page that doesn’t exist`
+            : `${buddy.name} is following you — back to the residents`
+        }
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
@@ -309,7 +326,8 @@ function BuddyFigure({ buddy }: { buddy: BuddyState }) {
         />
       </button>
       <span aria-hidden className={styles.tip}>
-        {buddy.name} · click to visit, drag to move
+        {buddy.name} · {secret ? 'click to go nowhere' : 'click to visit'}, drag
+        to move
       </span>
       <button
         type='button'

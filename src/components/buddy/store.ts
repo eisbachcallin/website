@@ -1,12 +1,18 @@
-import { CHARACTER_IDS, type CharacterId } from '@/components/select/types'
+import {
+  CHARACTER_IDS,
+  isSecret,
+  type BuddyId,
+  type CharacterId,
+} from '@/components/select/types'
 
 /**
- * The resident picked on /about, who then follows the visitor around the
- * site as a small figure. Remembered in localStorage (in memory when
- * storage is blocked), shared between tabs.
+ * The resident picked on /about (or the secret one, picked on a 404 page),
+ * who then follows the visitor around the site as a small figure.
+ * Remembered in localStorage (in memory when storage is blocked), shared
+ * between tabs.
  */
 export interface BuddyState {
-  id: CharacterId
+  id: BuddyId
   name: string
   /** Top-left corner in CSS px once dragged; until then the default spot. */
   x?: number
@@ -17,6 +23,12 @@ const KEY = 'ec-buddy'
 
 /** The buddy was clicked on /about itself: the select window opens and turns to them. */
 export const OPEN_RESIDENTS = 'ec:open-residents'
+
+/** Any made-up address will do: it shows the 404 page, where Nobody lives. */
+export const NOBODY_HOME = '/nobody-home'
+
+/** The 404 page marks its clown with this attribute (notfound/SecretClown.tsx). */
+export const NOT_FOUND_MARK = 'data-nobody-home'
 
 let memory: string | null = null
 let raw: string | null | undefined
@@ -29,13 +41,15 @@ function parse(value: string | null): BuddyState | null {
   if (!value) return null
   try {
     const o = JSON.parse(value) as Partial<BuddyState>
-    if (!o || !CHARACTER_IDS.includes(o.id as CharacterId)) return null
+    if (!o || typeof o.id !== 'string') return null
+    if (!CHARACTER_IDS.includes(o.id as CharacterId) && !isSecret(o.id))
+      return null
     if (typeof o.name !== 'string' || !o.name) return null
     const at =
       Number.isFinite(o.x) && Number.isFinite(o.y)
         ? { x: o.x as number, y: o.y as number }
         : {}
-    return { id: o.id as CharacterId, name: o.name, ...at }
+    return { id: o.id as BuddyId, name: o.name, ...at }
   } catch {
     return null
   }
@@ -78,8 +92,8 @@ export function subscribeBuddy(onChange: () => void) {
   }
 }
 
-/** A resident was selected: they follow from now on (where the last one stood). */
-export function chooseBuddy(id: CharacterId, name: string) {
+/** A resident (or the secret one) was selected: they follow from now on (where the last one stood). */
+export function chooseBuddy(id: BuddyId, name: string) {
   const current = readBuddy()
   pickedAt = performance.now()
   write({

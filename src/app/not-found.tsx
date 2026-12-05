@@ -1,5 +1,5 @@
 import Page from '@/components/layout/Page'
-import DancingClown from '@/components/three/DancingClown'
+import SecretClown from '@/components/notfound/SecretClown'
 import {
   Actions,
   Lead,
@@ -50,13 +50,11 @@ export default function NotFound() {
           </Actions>
         </div>
 
-        <figure className='mx-auto w-full max-w-[min(100%,66dvh)]'>
-          <DancingClown />
-          {/* The punchline, the tagline of flyer-only event pages. */}
-          <figcaption className='-mt-2 text-right'>
-            <Tagline>Don’t act like a clown, dance like one.</Tagline>
-          </figcaption>
-        </figure>
+        {/* Nobody, the secret clown: Select him and he follows you. The
+            punchline (the tagline of flyer-only event pages) is his caption. */}
+        <SecretClown
+          caption={<Tagline>Don’t act like a clown, dance like one.</Tagline>}
+        />
       </div>
     </Page>
   )
