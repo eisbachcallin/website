@@ -63,11 +63,12 @@ export default function About() {
             over the <span className='whitespace-nowrap'>years! 🤗😚</span>
           </Lead>
 
-          {/* The crowd, with the tagline slapped on like a sticker. On short
-              screens (a 1280×720 laptop) the photo is a little flatter, so
-              the column fits above the pause and theme buttons without
-              scrolling. */}
-          <figure className='relative mt-5'>
+          {/* The crowd, with the tagline slapped on like a sticker. No
+              frame: the flyers' resting shadow sets it off the paper. From
+              768px it gives way when the column runs out of height (a
+              1280×720 laptop): flatter, never the text scrolling
+              (desktop.module.css). */}
+          <figure className={clsx(desktop.photo, 'relative mt-5')}>
             <Image
               width={2048}
               height={1365}
@@ -75,7 +76,7 @@ export default function About() {
               src='/about/group.jpg'
               alt='A crowd dancing at an Eisbach Callin party'
               loading='eager'
-              className='aspect-[2/1] w-full border border-frame object-cover [@media(min-width:768px)_and_(max-height:760px)]:aspect-[4/1] [@media(min-width:768px)_and_(min-height:761px)_and_(max-height:800px)]:aspect-[3/1]'
+              className='aspect-[2/1] w-full bg-ink/[0.06] object-cover shadow-[0_6px_10px_-3px_rgb(0_0_0/var(--rest-shade))] [--rest-shade:0.42] dark:[--rest-shade:0.75]'
             />
             <p className={clsx(type.sticker, 'absolute -left-1.5 -top-3')}>
               Don’t act like a clown, dance like one

@@ -195,8 +195,28 @@
     );
   }
 
+  /* One screen, the title at full size: the photo takes what height the
+     column has left, 2:1 at most (1440×900 up), flatter on short laptops
+     (84px at 1280×720), never under a 72px strip; the text around it
+     stays put, and the lot is centred once the photo is 2:1. Shorter
+     still (1024×768): the column scrolls, the photo at 72px. */
   .textInner {
-    margin-block: auto;
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .photo {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 72px;
+    max-height: calc(var(--text-w) / 2);
+  }
+
+  .photo > img {
+    flex: 1 1 0;
+    min-height: 0;
   }
 }
 

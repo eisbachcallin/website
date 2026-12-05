@@ -157,7 +157,7 @@ export default function CampPage() {
                     sizes='(min-width: 1024px) min(33.2vh - 40px, max(15.6vw - 9px, 25vw - 152px)), (min-width: 768px) calc(31vw - 6px), calc(50vw - 22px)'
                     // On a laptop they're all on the first screen.
                     loading='eager'
-                    className={clsx(styles.photo, styles.framed)}
+                    className={styles.photo}
                   />
                 ))}
               </div>

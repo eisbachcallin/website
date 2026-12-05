@@ -35,17 +35,19 @@
   gap: var(--gx);
 }
 
+/* No frame, like the flyers: their resting shadow on the wall
+   (renderer.ts) sets each photo off the paper. */
 .photo {
+  --rest-shade: 0.42;
   display: block;
   width: 100%;
   height: auto;
   background: rgb(var(--c-ink) / 0.06);
+  box-shadow: 0 6px 10px -3px rgb(0 0 0 / var(--rest-shade));
 }
 
-/* Photos keep the 1px frame (sky by day, fuchsia by night), like the about
-   page's; only flyers go without. */
-.framed {
-  border: 1px solid rgb(var(--c-frame));
+:global([data-theme='dark']) .photo {
+  --rest-shade: 0.75;
 }
 
 @media (min-width: 768px) {

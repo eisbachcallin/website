@@ -12,8 +12,8 @@ import type { ComponentPropsWithoutRef, ReactNode } from 'react'
  * only for links, stickers and the closing line.
  *
  * Scale (px): 11 micro · 12 meta and small links · 13 labels, eyebrows and
- * buttons · 14 body · 15 lead · 26 tagline · 30/34 and 36/44 titles (phone
- * and laptop up).
+ * buttons · 14 body · 15 lead · 26 tagline · 36/44 titles (phone and laptop
+ * up), one size for every page title, however long: the layouts make room.
  *
  * Rhythm: eyebrow → title 6px; title → lead 16px; blocks (ticket, photo,
  * sections) 20px apart; a section opens with a hairline 16px above its
@@ -29,12 +29,9 @@ import type { ComponentPropsWithoutRef, ReactNode } from 'react'
 export const type = {
   /** The small mono line above a title: where and when. */
   eyebrow: 'font-mono text-[13px] tabular-nums leading-5 text-muted',
-  /** Page titles: size it with `titleSize` (see PageTitle). */
+  /** Page titles: one size everywhere, 36px on phones, 44px from 1024px. */
   title:
-    'text-balance font-display font-bold leading-[0.98] tracking-[-0.035em] text-ink',
-  titleLg: 'text-[2.25rem] lg:text-[2.75rem]',
-  /** Long titles step down, so they stay at two or three lines. */
-  titleMd: 'text-[1.875rem] lg:text-[2.125rem]',
+    'text-balance font-display text-[2.25rem] font-bold leading-[0.98] tracking-[-0.035em] text-ink lg:text-[2.75rem]',
   // Lead and body text wrap "pretty": no word left alone on the last line.
   /** The intro under a title. */
   lead: 'text-pretty text-[15px] leading-relaxed text-ink/85',
@@ -60,9 +57,6 @@ export const type = {
 } as const
 
 const BOUNCY = 'duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]'
-
-/** Inter is wide: past 40 characters a title takes the smaller size. */
-export const titleSize = (text: string) => (text.length > 40 ? 'md' : 'lg')
 
 /**
  * Buttons and links shaped as pills. `md` for a page's actions (Email us, Add
@@ -128,48 +122,29 @@ export function Eyebrow({ children, className }: Props) {
 }
 
 /**
- * The page's h1. A plain-text title picks its size by length (`titleSize`);
- * pass `size` for anything else.
+ * The page's h1, the same size on every page whatever its length (a long
+ * one simply takes another line).
  */
-export function PageTitle({
-  children,
-  size,
-  className,
-}: Props & { size?: 'md' | 'lg' }) {
-  const s = size ?? (typeof children === 'string' ? titleSize(children) : 'lg')
-  return (
-    <h1
-      className={clsx(
-        type.title,
-        s === 'md' ? type.titleMd : type.titleLg,
-        className,
-      )}
-    >
-      {children}
-    </h1>
-  )
+export function PageTitle({ children, className }: Props) {
+  return <h1 className={clsx(type.title, className)}>{children}</h1>
 }
 
 /** Eyebrow, title, and an optional line under the title (a subtitle). */
 export function PageHeader({
   eyebrow,
   title,
-  size,
   children,
   className,
 }: {
   eyebrow?: ReactNode
   title: ReactNode
-  size?: 'md' | 'lg'
   children?: ReactNode
   className?: string
 }) {
   return (
     <header className={className}>
       {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
-      <PageTitle size={size} className={eyebrow ? 'mt-1.5' : undefined}>
-        {title}
-      </PageTitle>
+      <PageTitle className={eyebrow ? 'mt-1.5' : undefined}>{title}</PageTitle>
       {children}
     </header>
   )
