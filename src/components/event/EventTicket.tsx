@@ -68,7 +68,8 @@ export default function EventTicket({
               </span>
             </time>
             <span
-              className='font-mono text-[11px] tabular-nums opacity-75'
+              // 90%: the least that keeps 4.5:1 on the accent in both themes.
+              className='font-mono text-[11px] tabular-nums opacity-90'
               title={`Flyer ${number} of ${total} in the archive`}
             >
               No.&nbsp;{number}

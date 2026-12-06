@@ -14,13 +14,11 @@ export default function FallbackGrid({
   featured,
   seed,
   mode,
-  children,
 }: {
   items: GalleryItem[]
   featured: number
   seed: number
   mode: GalleryMode
-  children?: React.ReactNode
 }) {
   const ordered = useMemo(() => {
     if (mode === 'row') {
@@ -65,7 +63,7 @@ export default function FallbackGrid({
                 src={(item.cover || item.image)!}
                 alt={item.kind === 'event' ? item.title : ''}
                 fill
-                priority={i < 4}
+                preload={i < 4}
                 sizes='(min-width: 1024px) 20vw, (min-width: 640px) 33vw, 50vw'
                 className='object-cover'
               />
@@ -92,9 +90,6 @@ export default function FallbackGrid({
             )}
           </Link>
         ))}
-      </div>
-      <div className='pointer-events-none fixed inset-x-0 bottom-0 flex justify-center pb-[max(1rem,env(safe-area-inset-bottom))]'>
-        {children}
       </div>
     </div>
   )

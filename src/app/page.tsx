@@ -58,9 +58,8 @@ export default async function Home() {
       </h1>
 
       {/* The centre poster, server-rendered: first paint, the size the gallery
-          measures, and a working link before (or without) JavaScript. No
-          frame, like the wall's; its resting shadow (renderer.ts REST and
-          SHADE_*, at this size) sets a pale flyer off the paper. */}
+          measures, and a working link without JavaScript. The shadow matches
+          the wall's resting shadow at this size (renderer.ts REST, SHADE_*). */}
       <div
         id='gallery-anchor'
         className='gallery-anchor shadow-[0_5px_9px_-3px_rgb(0_0_0/var(--rest-shade))] [--rest-shade:0.42] sm:shadow-[0_8px_15px_-5px_rgb(0_0_0/var(--rest-shade))] dark:[--rest-shade:0.75]'
@@ -75,7 +74,7 @@ export default async function Home() {
             src={featured.cover}
             alt=''
             fill
-            priority
+            preload
             fetchPriority='high'
             sizes='(max-height: 500px) 28vh, (max-width: 640px) 50vw, (max-width: 1023px) 330px, 420px'
             className='object-cover'

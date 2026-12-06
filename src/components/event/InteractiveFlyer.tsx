@@ -135,7 +135,8 @@ export default function InteractiveFlyer({
         onPointerUp={(e) => e.pointerType !== 'mouse' && settle()}
         onPointerCancel={settle}
         onPointerLeave={settle}
-        aria-label={`Open the flyer full screen: ${title}`}
+        // Starts with the visible "Zoom" badge's word (label in name).
+        aria-label={`Zoom the flyer to full screen: ${title}`}
         aria-haspopup='dialog'
         className='group/flyer relative block size-full cursor-zoom-in rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-4 focus-visible:ring-offset-paper'
       >

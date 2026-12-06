@@ -41,54 +41,47 @@ export default function Header() {
   const active = navigation.findIndex((item) => isActive(pathname, item.href))
 
   return (
-    <>
-      <header>
-        <HeaderLogo className='fixed left-[max(0.75rem,env(safe-area-inset-left))] top-[max(13px,env(safe-area-inset-top))] z-30 sm:left-[max(1.25rem,env(safe-area-inset-left))]' />
+    <header>
+      <HeaderLogo className='fixed left-[max(0.75rem,env(safe-area-inset-left))] top-[max(13px,env(safe-area-inset-top))] z-30 sm:left-[max(1.25rem,env(safe-area-inset-left))]' />
 
-        {/* Centred on the window (50vw, not the scrollbar-less viewport), so
-            it sits in the same spot whether the page scrolls or not. */}
-        <nav
-          aria-label='Main'
-          className='glass fixed left-[50vw] top-[max(13px,env(safe-area-inset-top))] z-30 grid h-11 -translate-x-1/2 grid-cols-[repeat(3,3.75rem)] rounded-full border border-ink/10 p-1 shadow-[0_8px_30px_-12px_rgb(0_0_0/0.3)] min-[350px]:grid-cols-[repeat(3,4.25rem)] min-[375px]:grid-cols-[repeat(3,4.75rem)]'
-        >
-          {/* The active page's pill; slides between the three, gone on pages
-              that aren't one of them (an event, a 404). */}
-          <span
-            aria-hidden
+      {/* Centred on the window (50vw, not the scrollbar-less viewport), so
+          it sits in the same spot whether the page scrolls or not. */}
+      <nav
+        aria-label='Main'
+        className='glass fixed left-[50vw] top-[max(13px,env(safe-area-inset-top))] z-30 grid h-11 -translate-x-1/2 grid-cols-[repeat(3,3.75rem)] rounded-full border border-ink/10 p-1 shadow-[0_8px_30px_-12px_rgb(0_0_0/0.3)] min-[350px]:grid-cols-[repeat(3,4.25rem)] min-[375px]:grid-cols-[repeat(3,4.75rem)]'
+      >
+        {/* The active page's pill; slides between the three, gone on pages
+            that aren't one of them (an event, a 404). */}
+        <span
+          aria-hidden
+          className={clsx(
+            'absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-full bg-ink transition-[translate,transform,opacity] duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none',
+            active < 0 ? 'scale-90 opacity-0' : 'opacity-100',
+          )}
+          style={{
+            translate: `${Math.max(active, 0) * 100}% 0`,
+          }}
+        />
+        {navigation.map((item, i) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={i === active ? 'page' : undefined}
             className={clsx(
-              'absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-full bg-ink transition-[translate,transform,opacity] duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none',
-              active < 0 ? 'scale-90 opacity-0' : 'opacity-100',
+              'relative grid place-items-center rounded-full text-sm font-medium transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+              i === active ? 'text-paper' : 'text-ink hover:bg-ink/[0.06]',
             )}
-            style={{
-              translate: `${Math.max(active, 0) * 100}% 0`,
-            }}
-          />
-          {navigation.map((item, i) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={i === active ? 'page' : undefined}
-              className={clsx(
-                'relative grid place-items-center rounded-full text-sm font-medium transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-                i === active ? 'text-paper' : 'text-ink hover:bg-ink/[0.06]',
-              )}
-            >
-              {item.name}
-            </Link>
-          ))}
-        </nav>
-      </header>
+          >
+            {item.name}
+          </Link>
+        ))}
+      </nav>
 
-      {/* A little stack in the bottom-left corner: the wall's order (on the
-          homepage), mute and pause, and the theme at the bottom. On the
-          homepage on phones and tablets the flyer caption spans the bottom,
-          so there it sits just above the caption. On the other pages on
-          phones, mute, pause and theme sit side by side instead, low in the
-          corner, so they cover less of the page scrolling under them (an
-          event page's ticket date). So they do on /about at any size: the
-          strip down its left edge has the desktop icons and the buddy under
-          them (buddy.module.css), and a column of three would reach up into
-          the buddy's spot on a short screen. */}
+      {/* Bottom left, but inside the banner landmark like the rest of the
+          site's chrome. On the homepage a column, above the flyer caption
+          below lg. Elsewhere a row on phones, covering less of the page
+          scrolling under it, and a column from sm, except on /about, where
+          a column would reach into the buddy's spot (buddy.module.css). */}
       <div
         role='group'
         aria-label='Display'
@@ -108,6 +101,6 @@ export default function Header() {
         <MotionToggle className={roundButton} />
         <ThemeToggle className={roundButton} />
       </div>
-    </>
+    </header>
   )
 }

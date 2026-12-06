@@ -62,7 +62,8 @@ function Artist({
           </span>
           <span
             className={clsx(
-              'inline-flex -translate-y-0.5 rotate-[-3deg] rounded-full bg-accent/10 px-2 py-px text-[11px] font-semibold text-accent transition',
+              // An 8% tint keeps the blue text at 4.5:1 on the light paper.
+              'inline-flex -translate-y-0.5 rotate-[-3deg] rounded-full bg-accent/[0.08] px-2 py-px text-[11px] font-semibold text-accent transition',
               BOUNCY,
               'group-hover:rotate-[4deg] group-hover:scale-105 group-hover:bg-accent group-hover:text-on-accent motion-reduce:transition-none',
             )}
