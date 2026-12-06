@@ -101,7 +101,7 @@ export function landFlight({
     width: '100%',
     height: '100%',
     objectFit: 'cover',
-    // No frame, like the poster it lands on.
+    // Behind transparent flyers, like the poster's bg-surface.
     background: 'rgb(var(--c-surface))',
   })
   clip.append(img)

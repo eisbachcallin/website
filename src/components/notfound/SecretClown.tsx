@@ -27,15 +27,15 @@ type Status = 'loading' | 'ready' | 'fallback'
 
 const REDUCED = '(prefers-reduced-motion: reduce)'
 /**
- * His kickflip, then the banner once he's landed (it would hide the board
- * flipping), then he follows you (as on /about). Without motion: at once.
+ * The banner waits for his kickflip to land (it would hide the board), then
+ * he becomes the buddy. Without motion, both happen at once.
  */
 const BANNER_AT = 950
 const BANNER_FOR = 2000
 const BUDDY_AFTER = 1400
 const TITLE = 'Nobody.exe'
 
-/** Low stats are cool cyan, high ones hot magenta (the about select's meter). */
+/** The about select's stat colours, copied so this file stays light. */
 const SEGMENTS = [
   '#5ff8ff',
   '#6fe2ff',
@@ -54,19 +54,6 @@ const STATS = [
   { label: 'Honk', value: 9 },
   { label: 'Exists', value: 0 },
 ]
-
-declare global {
-  interface Window {
-    /** Development only: deterministic control for screenshots. */
-    __nobody?: NobodyStage['debug'] & {
-      /** Press Select. */
-      select(): void
-      /** Only his move (no banner, no buddy). */
-      greet(): void
-      ready(): boolean
-    }
-  }
-}
 
 /** Asks for a throwaway WebGL 2 context (and hands it straight back). */
 function hasWebGL2() {
@@ -93,18 +80,15 @@ function ownsEnter(el: Element | null) {
 }
 
 /**
- * The 404's secret: Nobody, a rainbow circus clown on a skateboard (built
- * like the residents, select/characters/nobody.ts), alone on a character
- * select in a Windows 98 window, in the about select's PS1 look. He isn't a
- * resident and shows up nowhere else: Select (or Enter, or a click on him)
- * plays his kickflip, a "NOBODY SELECTED!" and then he follows the visitor
- * around the site like a resident would. three.js loads after paint; this
- * file ships with every page (the root not-found's), so it stays light and
- * its styles live in globals.css (the nobody- block). Without WebGL 2 the
- * window goes and the page's text stays. While the window shows (not
- * rolled up) his track plays in place of the buddy's loop, as on the about
- * select (claimSelectMusic in src/lib/audio.ts): with Nobody as the buddy
- * it's the same loop going on, and leaving hands back to the buddy's.
+ * The 404's secret: Nobody (select/characters/nobody.ts) alone on a
+ * character select in a Windows 98 window. Select, Enter or a click on him
+ * plays his kickflip and banner, then makes him the buddy.
+ *
+ * This file ships with every page (the root not-found), so it stays light:
+ * three.js loads after paint and the styles live in globals.css (the
+ * nobody- block). Without WebGL 2 the window is left out. While the window
+ * is open his track replaces the buddy's loop (claimSelectMusic in
+ * src/lib/audio.ts).
  */
 export default function SecretClown() {
   const hostRef = useRef<HTMLDivElement>(null)
@@ -163,8 +147,7 @@ export default function SecretClown() {
     [],
   )
 
-  // His music, while his window shows (not rolled up, not gone for lack of
-  // WebGL 2).
+  // His music while the window is open.
   const showing = status !== 'fallback' && !minimized
   useEffect(() => {
     if (!showing) return
@@ -174,7 +157,7 @@ export default function SecretClown() {
   }, [showing])
 
   // The 3D select, loaded after paint. Reduced motion is baked into the
-  // character (a still pose), so a change rebuilds it.
+  // character, so a change rebuilds it.
   useEffect(() => {
     const host = hostRef.current
     const frame = frameRef.current
@@ -203,13 +186,6 @@ export default function SecretClown() {
           },
         })
         stageRef.current = stage
-        if (process.env.NODE_ENV === 'development')
-          window.__nobody = {
-            ...stage.debug,
-            select,
-            greet: () => stage.select(),
-            ready: () => stage.debug.triangles() > 0,
-          }
       })
       .catch(() => {
         if (!cancelled) setStatus('fallback')
@@ -218,12 +194,10 @@ export default function SecretClown() {
       cancelled = true
       stageRef.current?.dispose()
       stageRef.current = null
-      if (process.env.NODE_ENV === 'development') delete window.__nobody
     }
   }, [reduced, select])
 
-  // Enter selects while nothing else has focus (the window is the page's
-  // only game).
+  // Enter selects while nothing else has focus.
   useEffect(() => {
     if (status === 'fallback') return
     const onKey = (e: globalThis.KeyboardEvent) => {

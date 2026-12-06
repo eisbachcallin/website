@@ -20,8 +20,7 @@ const components: MDXComponents = {
   RenderLinks,
   RenderLocation,
   RenderDoors,
-  // A `##` heading is a section label, the same as on the about and camp
-  // pages: a hairline, then the small muted label.
+  // A `##` heading is a section label, as on the about and camp pages.
   h2: ({ className, ...props }) => (
     <h2 className={clsx(type.sectionHeading, className)} {...props} />
   ),
@@ -57,9 +56,7 @@ const options: MDXRemoteOptions = {
   disableExports: true,
 }
 
-// Event write-ups, set small for the info column, in the values of the
-// type system (type/type.tsx): body 14px in ink/85, the opening paragraph
-// as the lead (15px), sections opened by their label (the h2 above).
+// Event write-ups in the type system's values (type/type.tsx).
 const prose = [
   'mdx prose prose-sm mt-5 max-w-none',
   // VJ, MC: a small label in front of the name, like credits on a flyer.

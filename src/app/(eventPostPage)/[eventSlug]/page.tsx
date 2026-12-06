@@ -95,7 +95,7 @@ export default async function EventPostPage({ params }: Props) {
   )
 }
 
-/** Most events (37 of 55) are just a flyer: give those pages something to hold on to. */
+/** In place of a write-up: most events are just a flyer. */
 function ArchiveNote({ oldest }: { oldest: boolean }) {
   return (
     <Section

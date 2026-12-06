@@ -1,15 +1,11 @@
 /**
- * The 404's secret select screen in three.js: Nobody alone on the about
- * select's turntable (select/stage.ts), under its spotlight, the other
- * plates round the ring empty. The same PS1 look, kept clean: about 320
- * lines drawn straight onto a canvas that small, scaled up by a whole
- * number of device pixels with crisp edges, vertices snapped to that grid.
+ * The 404's secret select in three.js: Nobody alone on the about select's
+ * turntable (select/stage.ts), in the same PS1 look. Dragging turns him
+ * (he turns back when let go); a click selects.
  *
- * Drag him to turn him round (he turns back when let go); a click on him
- * selects, like the Select button. Loaded with a dynamic import (with only
- * his model), after the page has painted. Renders only while on screen,
- * the tab visible and the first-visit intro gone; reduced or paused motion
- * draws one still pose and redraws only when something changes.
+ * Loaded with a dynamic import after paint, along with only his model.
+ * Renders only while on screen, with the tab visible and the intro gone;
+ * reduced or paused motion redraws only when something changes.
  */
 
 import {
@@ -20,7 +16,6 @@ import {
   Color,
   CylinderGeometry,
   DirectionalLight,
-  DoubleSide,
   Fog,
   Group,
   HemisphereLight,
@@ -42,7 +37,6 @@ import {
   PS1_UNIFORMS,
   disposeTree,
   ps1Material,
-  ps1Patch,
   ps1Unlit,
 } from '@/components/select/ps1'
 import { SECRET_ID, type CharacterRig } from '@/components/select/types'
@@ -50,25 +44,10 @@ import { SECRET_ID, type CharacterRig } from '@/components/select/types'
 export interface NobodyStage {
   /** His move (nothing while motion is reduced or paused). */
   select(): void
-  /** Development: deterministic control for screenshots. */
-  debug: {
-    /** Hold the idle loop at `t` seconds (NaN: run in real time again). */
-    freeze(t: number): void
-    /** Turn him (radians, 0 faces the camera; NaN: back to his own angle). */
-    yaw(rad: number): void
-    /** Draw him as a flat dark silhouette. */
-    silhouette(on: boolean): void
-    /** Triangles in the character. */
-    triangles(): number
-    /** Frames drawn so far. */
-    frames(): number
-    /** His screen box (CSS px, page coordinates). */
-    box(): { x: number; y: number; w: number; h: number } | null
-  }
   dispose(): void
 }
 
-export interface NobodyStageOptions {
+interface NobodyStageOptions {
   /** The box (over the canvas host) he is framed in. */
   frame: HTMLElement
   reducedMotion: boolean
@@ -86,8 +65,8 @@ const DIST = 7.5
 const ELEVATION = 0.17
 /**
  * The world-space span the frame shows: the plate to the top of his afro.
- * (Mid-kickflip he jumps up into the eyebrow's band: the canvas fills the
- * whole scene.)
+ * Mid-kickflip he jumps above it, which is fine: the canvas covers the
+ * whole scene.
  */
 const LOOK_Y = 1.02
 const SPAN = 2.3
@@ -118,8 +97,6 @@ export function createNobodyStage(
   renderer.setPixelRatio(1)
   renderer.setClearColor(0x000000, 0)
   host.appendChild(canvas)
-
-  // ───────────── Scene (the about select's, one plate lit) ─────────────
 
   const scene = new Scene()
   scene.fog = new Fog(0x2c0b5e, DIST + 1.2, DIST + 9)
@@ -246,11 +223,6 @@ export function createNobodyStage(
   const turn = new Group()
   turn.rotation.y = YAW
   scene.add(turn)
-  const shadowMat = ps1Patch(
-    new MeshBasicMaterial({ color: 0x12042a, side: DoubleSide }),
-  )
-
-  // ───────────── State ─────────────
 
   let rig: CharacterRig | null = null
   let dead = false
@@ -259,18 +231,14 @@ export function createNobodyStage(
   let raf = 0
   let last = 0
   let clock = 0
-  let frozen = NaN
   let onScreen = true
   /** Motion paused (the site's button): no loop, the pose held. */
   let paused = isMotionPaused()
   /** A redraw is due (reduced motion only draws when something changed). */
   let pending = true
-  let silhouette = false
-  let drawn = 0
   /** Turned by hand; springs back to YAW when let go. */
   let yaw = YAW
   let held = false
-  let fixedYaw = NaN
   let rw = 1
   let rh = 1
   let cw = 1
@@ -290,8 +258,8 @@ export function createNobodyStage(
   }
 
   function animate(dt: number) {
-    const t = Number.isNaN(frozen) ? clock : frozen
-    if (rig) rig.update(t, Number.isNaN(frozen) && !still() ? dt : 0)
+    const t = clock
+    if (rig) rig.update(t, still() ? 0 : dt)
     // Bulbs: a slow chase round the turntable.
     const chase = still() ? 0 : Math.floor(t * 6)
     for (let i = 0; i < BULBS; i++) {
@@ -307,7 +275,7 @@ export function createNobodyStage(
       yaw =
         still() || dt === 0 ? YAW : yaw + (YAW - yaw) * (1 - Math.exp(-dt * 7))
     }
-    turn.rotation.y = Number.isNaN(fixedYaw) ? yaw : fixedYaw
+    turn.rotation.y = yaw
     shade()
   }
 
@@ -316,24 +284,7 @@ export function createNobodyStage(
     animate(dt)
     // The buddy shares the snap grid: put ours back.
     PS1_UNIFORMS.uPs1Snap.value.set(rw / 2, rh / 2)
-    if (silhouette && rig) {
-      // (Development only: a flat dark cut-out.)
-      const swapped: [Mesh, Mesh['material']][] = []
-      const hidden: Object3D[] = []
-      rig.root.traverse((o) => {
-        if (o.userData.noSilhouette && o.visible) {
-          o.visible = false
-          hidden.push(o)
-        } else if ((o as Mesh).isMesh) {
-          swapped.push([o as Mesh, (o as Mesh).material])
-          ;(o as Mesh).material = shadowMat
-        }
-      })
-      renderer.render(scene, camera)
-      for (const o of hidden) o.visible = true
-      for (const [m, material] of swapped) m.material = material
-    } else renderer.render(scene, camera)
-    drawn++
+    renderer.render(scene, camera)
     if (!ready && rig) {
       ready = true
       options.onReady()
@@ -353,7 +304,7 @@ export function createNobodyStage(
     // Reduced motion: nothing moves by itself, so only draw changes.
     if (reducedMotion && !pending && !held && yaw === YAW) return
     pending = false
-    if (Number.isNaN(frozen) && !still()) clock += dt
+    if (!still()) clock += dt
     draw(dt)
   }
 
@@ -380,8 +331,6 @@ export function createNobodyStage(
       raf = 0
     }
   }
-
-  // ───────────── Layout ─────────────
 
   function resize() {
     const w = host.clientWidth
@@ -414,8 +363,8 @@ export function createNobodyStage(
     request()
   }
 
-  /** His screen box, in CSS px of the canvas. */
   const corner = new Vector3()
+  /** His screen box, in CSS px of the canvas. */
   function screenBox() {
     if (!rig) return null
     const box = solidBox(turn)
@@ -443,8 +392,7 @@ export function createNobodyStage(
     return { x0, y0, x1, y1 }
   }
 
-  // ───────────── Pointer: drag to turn him, click to select ─────────────
-
+  // A drag turns him; a click on him selects.
   let press: { id: number; x: number; y: number; yaw: number } | null = null
   const over = (clientX: number, clientY: number) => {
     const b = screenBox()
@@ -506,8 +454,6 @@ export function createNobodyStage(
   host.addEventListener('pointercancel', onCancel)
   host.addEventListener('pointerleave', onLeave)
 
-  // ───────────── Watchers ─────────────
-
   const resizeObserver = new ResizeObserver(resize)
   resizeObserver.observe(host)
   resizeObserver.observe(frame)
@@ -563,42 +509,6 @@ export function createNobodyStage(
       rig.select?.()
       request()
     },
-    // (Each draws straight away, so a script's steps land in order.)
-    debug: {
-      freeze(t) {
-        frozen = t
-        draw(0)
-      },
-      yaw(rad) {
-        fixedYaw = rad
-        draw(0)
-      },
-      silhouette(on) {
-        silhouette = on
-        draw(0)
-      },
-      triangles() {
-        let tris = 0
-        rig?.root.traverse((o) => {
-          const g = (o as Mesh).geometry
-          if (g)
-            tris += (g.index ? g.index.count : g.attributes.position.count) / 3
-        })
-        return Math.round(tris)
-      },
-      frames: () => drawn,
-      box() {
-        const b = screenBox()
-        if (!b) return null
-        const r = canvas.getBoundingClientRect()
-        return {
-          x: Math.round(r.left + b.x0),
-          y: Math.round(r.top + b.y0),
-          w: Math.round(b.x1 - b.x0),
-          h: Math.round(b.y1 - b.y0),
-        }
-      },
-    },
     dispose() {
       if (dead) return
       dead = true
@@ -623,9 +533,8 @@ export function createNobodyStage(
       }
       bulbs.dispose()
       disposeTree(scene)
-      shadowMat.dispose()
       renderer.dispose()
-      // (A lost context has nothing left to give back.)
+      // A lost context has nothing left to free.
       if (!lost) renderer.forceContextLoss()
       canvas.remove()
     },

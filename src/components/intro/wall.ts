@@ -10,8 +10,6 @@ declare global {
   interface Window {
     /** The homepage gallery, once its WebGL wall exists. */
     __ecGallery?: {
-      /** Each visible poster's outline at rest, nearest the centre first. */
-      quads?(): { pts: [number, number][]; d: number }[]
       /**
        * The poster outlines with when each pops in (ms after the gallery is
        * let go), the lens centre and the on-screen cell size there.

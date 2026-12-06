@@ -80,12 +80,11 @@ const rim = Array.from({ length: RIM_STRIPS }, (_, i) => {
 })
 
 /**
- * The logo, top left: a link home. Now and then (never while the tab is
- * hidden or the intro plays, never with reduced or paused motion) and on
- * hover or keyboard focus it turns into a neon wireframe, like the intro's
- * logo, drawn straight on the page, and makes one full turn. three.js
- * (logoWire.ts) loads on the first turn and only draws while one plays;
- * without WebGL the logo turns as a CSS coin instead.
+ * The logo, top left: a link home. Now and then (not while the tab is
+ * hidden, the intro plays or motion is off) and on hover or keyboard focus
+ * it turns into a neon wireframe, like the intro's logo, and makes one full
+ * turn. three.js (logoWire.ts) loads on the first turn and only draws while
+ * one plays; without WebGL the logo turns as a CSS coin instead.
  */
 export default function HeaderLogo({ className }: { className?: string }) {
   const ref = useRef<HTMLAnchorElement>(null)

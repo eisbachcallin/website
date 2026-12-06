@@ -2,9 +2,8 @@ import clsx from 'clsx'
 import type { ComponentPropsWithoutRef, ReactNode } from 'react'
 
 /**
- * The site's type system, taken from the event page's info column and shared
- * by the event, about and camp pages (and the 404), so their text reads as
- * one family wherever it sits.
+ * The site's type system, shared by the event, about and camp pages and the
+ * 404.
  *
  * Faces: Instrument Sans for reading, Inter (`font-display`, bold, tight) for
  * titles and big names, Geist Mono for dates and numbers. Colours: ink for
@@ -22,9 +21,9 @@ import type { ComponentPropsWithoutRef, ReactNode } from 'react'
  * The event write-ups (RenderMDX.tsx) get the same values through the prose
  * plugin's modifiers; their `##` headings are drawn by `type.sectionHeading`.
  *
- * Every page that sets a `PageTitle` or a `Tagline` puts
- * `displayFont.variable` on an element around it (layout/displayFont.ts),
- * except the 404, which uses the root layout's copy that isn't preloaded.
+ * Pages that set a `PageTitle` or a `Tagline` put `displayFont.variable` on
+ * an element around it (layout/displayFont.ts); the 404 uses the root
+ * layout's copy.
  */
 export const type = {
   /** The small mono line above a title: where and when. */
@@ -97,7 +96,7 @@ export function ExternalArrow() {
   )
 }
 
-export function MailIcon({ className }: { className?: string }) {
+export function MailIcon() {
   return (
     <svg
       aria-hidden
@@ -107,7 +106,7 @@ export function MailIcon({ className }: { className?: string }) {
       strokeWidth={1.6}
       strokeLinecap='round'
       strokeLinejoin='round'
-      className={clsx('size-4', className)}
+      className='size-4'
     >
       <rect x='2.5' y='4.5' width='15' height='11' rx='2' />
       <path d='m3 5.5 7 5.5 7-5.5' />
@@ -117,15 +116,12 @@ export function MailIcon({ className }: { className?: string }) {
 
 type Props = { children: ReactNode; className?: string }
 
-export function Eyebrow({ children, className }: Props) {
+function Eyebrow({ children, className }: Props) {
   return <p className={clsx(type.eyebrow, className)}>{children}</p>
 }
 
-/**
- * The page's h1, the same size on every page whatever its length (a long
- * one simply takes another line).
- */
-export function PageTitle({ children, className }: Props) {
+/** The page's h1: one size on every page, however long. */
+function PageTitle({ children, className }: Props) {
   return <h1 className={clsx(type.title, className)}>{children}</h1>
 }
 
@@ -134,15 +130,13 @@ export function PageHeader({
   eyebrow,
   title,
   children,
-  className,
 }: {
   eyebrow?: ReactNode
   title: ReactNode
   children?: ReactNode
-  className?: string
 }) {
   return (
-    <header className={className}>
+    <header>
       {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
       <PageTitle className={eyebrow ? 'mt-1.5' : undefined}>{title}</PageTitle>
       {children}
@@ -166,7 +160,7 @@ export function Body({
   )
 }
 
-export function SectionLabel({ children, className }: Props) {
+function SectionLabel({ children, className }: Props) {
   return <h2 className={clsx(type.label, className)}>{children}</h2>
 }
 

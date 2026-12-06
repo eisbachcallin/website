@@ -23,8 +23,6 @@ export interface Resident {
   /** Three or four playful stats, 0–10. */
   stats: ResidentStat[]
   description: string
-  /** Old press photo (low-res). */
-  avatar?: string
   links?: ResidentLink[]
 }
 
@@ -38,7 +36,6 @@ const residents: Resident[] = [
       { label: 'BREAKS', value: 8 },
       { label: 'UMAMI', value: 9 },
     ],
-    avatar: '/artists/miso.jpg',
     description:
       "Munich-born DJ and producer Miso discovered his love for drum n' bass in London's nightlife. Inspired by the hard rhythms and screaming basslines of the city, he is dedicated to a mix of everything the genre has to offer. Whether vocal-based, break-heavy or just groovy, nothing is safe from his three decks and is promptly served with plenty of bass.",
     links: [
@@ -67,7 +64,6 @@ const residents: Resident[] = [
       { label: 'CHAOS', value: 10 },
       { label: 'BEDTIME', value: 1 },
     ],
-    avatar: '/artists/dubz.jpg',
     description:
       'Dubz.you aka Dubzlinger aka Turdbaby takes you on a colorful journey through all varieties of bass music, be it soulful garage, gritty dubstep, uptempo kuduro, brostep, or almighty jungle; simply an eclectic mix of everything that can lead to the fringes of breakcore and dark dub - anything goes, as long as the rave is in ruins afterwards!',
     links: [
@@ -91,7 +87,6 @@ const residents: Resident[] = [
       { label: 'NOISE', value: 9 },
       { label: 'COLOUR', value: 9 },
     ],
-    avatar: '/artists/noisecolors.jpg',
     description:
       "Two passionate musicians and producers from Munich, Germany, have joined forces to create a fresh Drum & Bass and Dubstep project: 'Noise Colors'. Their live trademark - two Mixers with three turntables - has proven itself on numerous occasions. Supporting artists like 'Mind Vortex' and playing regularly at plenty of local venues such as 'The Drum & Bass Issue', 'Isar Bass', 'Clandestino Rave', 'Neokeller' and 'Eisbach Callin', they build up their reputation as one of Munich's freshest electronic acts.",
     links: [
@@ -110,7 +105,6 @@ const residents: Resident[] = [
       { label: 'LYRICS', value: 10 },
       { label: 'STAMINA', value: 9 },
     ],
-    avatar: '/artists/treasureirie.jpg',
     description:
       'MC Treasure Irie is a DJ, lead singer, and MC. He exclusively sings his own songs and lyrics, which revolve around social criticism, politricks, and life’s controversies. MC Treasure Irie originally comes from Ecuador and can now look back on a 20-year stage career. The word acrobat started with a hip-hop band in his hometown of Memmingen. After various reggae bands and sound projects in dub, hip-hop & drum’n’bass, MC Treasure Irie has been active on the mic for the Dandelion Soundsystem for over 10 years, as well as with Eisbach Callin’, Siren Sisters, at Rootsbase/Fusion Festival, and the Siko Munich. He writes his lyrics in English, patois slang, as well as in German.',
     links: [
@@ -130,7 +124,6 @@ const residents: Resident[] = [
       { label: 'MYSTERY', value: 8 },
       { label: 'IRONY', value: 7 },
     ],
-    avatar: '/artists/weiky.jpg',
     description:
       'Sweet, full of vitamins and somehow mysterious: The live sets of Munich DJ Weiky are as exotic and intoxicating as the fruit. It’s no secret; just take one part each of Techno, Tech House and Minimal Techno, mix it with a pinch of humor and self-irony and the result is a dish that makes you dance until dawn: Weiky.',
     links: [
@@ -149,7 +142,6 @@ const residents: Resident[] = [
       { label: 'CHUTZPAH', value: 9 },
       { label: 'GLITCH', value: 9 },
     ],
-    avatar: '/artists/visionaer.png',
     description:
       'Munich-based visualist Visionär casts a colorful universe on the wall, a flowing journey through music using a mix of inputs. Whether street scenes, distorted beyond recognition in an ecstatic rush of color or shining pale behind a filter; whether Soviet cartoons, Hungarian Magarin advertisements, or Murnau’s Nosferatu: with an attitude between love of detail and chutzpah, everything is shredded, reassembled, clothed and sent onto the stage. Basically, whatever is at hand can be blasted through the digital ether and into the audience’s optic nerves. So even the audience itself, a half-empty beer bottle, yesterday’s newspaper or just the way to the bakery can morph into a flashing blazing inferno of shapes and colors.',
   },

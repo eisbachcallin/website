@@ -9,11 +9,9 @@ import styles from './MuteToggle.module.css'
 const icon = 'col-start-1 row-start-1 size-[18px]'
 
 /**
- * Runs while the HTML is parsed, before the button paints: a saved mute
- * shows as html[data-mute] from the first frame (src/lib/audio.ts keeps it
- * up to date after that). Only the server's copy runs: on the client it's
- * rendered as an inert text/plain block, so React has no script to warn
- * about (see Next's "Preventing flash before hydration" guide).
+ * Runs while the HTML is parsed, so a saved mute shows as html[data-mute]
+ * from the first frame (src/lib/audio.ts keeps it in sync after that). On
+ * the client it renders as an inert text/plain block, like InlineScript.
  */
 const SCRIPT = `try{if(localStorage.getItem('ec-mute')==='1')document.documentElement.setAttribute('data-mute','')}catch(e){}`
 

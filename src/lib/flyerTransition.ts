@@ -24,7 +24,7 @@ export interface FlyerFlight {
   at: number
 }
 
-/** A flight older than this is stale: the page took too long, skip the flying. */
+/** Flights older than this (ms) are stale: the page took too long to load. */
 const MAX_AGE = 1500
 /**
  * The page may render more than once before it shows (Strict Mode, an
@@ -35,7 +35,7 @@ const RETAKE_MS = 400
 let pending: FlyerFlight | null = null
 let taken: { flight: FlyerFlight; until: number } | null = null
 const images = new WeakMap<FlyerFlight, HTMLImageElement>()
-/** Slug of the last flight launched in this tab: we came from the wall. */
+/** Slug of the last flight launched in this tab, for cameFromWall. */
 let launchedTo: string | null = null
 
 export function launchFlight(f: FlyerFlight): void {
@@ -43,8 +43,7 @@ export function launchFlight(f: FlyerFlight): void {
   taken = null
   launchedTo = f.slug
   if (typeof window === 'undefined') return
-  // Decode the stand-in now, while the next page loads, so it can be shown
-  // on the very first frame.
+  // Decode now, while the next page loads, so it can show on the first frame.
   const img = new Image()
   img.decoding = 'async'
   img.src = f.src
@@ -98,9 +97,4 @@ export function cameFromWall(): boolean {
   } catch {
     return false
   }
-}
-
-if (process.env.NODE_ENV === 'development' && typeof window !== 'undefined') {
-  ;(window as { __ecLaunchFlight?: typeof launchFlight }).__ecLaunchFlight =
-    launchFlight
 }

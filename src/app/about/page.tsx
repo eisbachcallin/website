@@ -29,11 +29,9 @@ const socials = [
 ]
 
 /**
- * About: a little desktop (the residents' character select in a classic
- * Windows window, plus an "Urgent" note, both draggable, and the desktop
- * icons), and who we are on the right, an info column like an event
- * page's, which "Hide info" slides away (InfoPanel.tsx). Phones: the
- * windows first, the text below.
+ * A Win98 desktop (the Resident Select and the "Urgent" window, both
+ * draggable, plus desktop icons) with the info column on the right
+ * (InfoPanel.tsx). Phones: the windows first, the text below.
  */
 export default function About() {
   return (
@@ -68,10 +66,8 @@ export default function About() {
             over the <span className='whitespace-nowrap'>years! 🤗😚</span>
           </Lead>
 
-          {/* The crowd, with the tagline slapped on like a sticker. No
-              frame: the flyers' resting shadow sets it off the paper. On a
-              split screen it gives way when the column runs out of height:
-              flatter, never the text scrolling (desktop.module.css). */}
+          {/* On a split screen the photo gets flatter when the column runs
+              short of height, so the text never scrolls (desktop.module.css). */}
           <figure className={clsx(desktop.photo, 'relative mt-5')}>
             <Image
               width={2048}

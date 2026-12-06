@@ -25,11 +25,8 @@ import {
 } from './humanoid'
 
 /**
- * MC Treasure Irie, MC and singer from Ecuador, flies like a superhero:
- * body level, arms out in a T with a blue mic in his right fist, legs
- * trailing, face up and forward. Yellow trucker cap with a green and red
- * badge over a white cap, long locks, moustache and short beard, olive
- * shirt, dark trousers; a green, gold and red trail streams off his heels.
+ * MC Treasure Irie flying like a superhero: body level, arms out with a mic
+ * in his right fist, a green, gold and red trail streaming off his heels.
  *
  * The body is built standing (humanoid.ts) and tipped forward onto its
  * front: in the body's own frame +y points where he flies, +z (his front)

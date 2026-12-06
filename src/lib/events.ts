@@ -12,7 +12,7 @@ import { isUpcoming } from './upcoming'
  */
 const EVENTS_DIR = path.join(process.cwd(), 'src', 'content', 'events')
 
-export const eventFrontmatterSchema = z.object({
+const eventFrontmatterSchema = z.object({
   // `date: 2026-06-12` (unquoted YAML) arrives as a string; normalise to an ISO timestamp.
   date: z.coerce.date().transform((d) => d.toISOString()),
   // Path of the flyer inside /public, e.g. '/2026-06-12.png'
@@ -23,9 +23,9 @@ export const eventFrontmatterSchema = z.object({
   }),
 })
 
-export type EventFrontmatter = z.output<typeof eventFrontmatterSchema>
+type EventFrontmatter = z.output<typeof eventFrontmatterSchema>
 
-export type Event = EventFrontmatter & {
+type Event = EventFrontmatter & {
   /** Filename without extension, e.g. `2026-06-12`. Also the URL: `/2026-06-12`. */
   slug: string
   /** MDX source with the frontmatter stripped. */
@@ -59,21 +59,10 @@ export async function getEventBySlug(slug: string): Promise<Event | undefined> {
   return (await getAllEvents()).find((event) => event.slug === slug)
 }
 
-export { isUpcoming } from './upcoming'
-
 /** Upcoming events (soonest first) and past events (newest first). */
 export async function getEventsSplit(now: Date) {
   const all = await getAllEvents()
   const futureEvents = all.filter((e) => isUpcoming(e, now)).reverse()
   const pastEvents = all.filter((e) => !isUpcoming(e, now))
   return { futureEvents, pastEvents }
-}
-
-/**
- * The event the homepage centres on: the next upcoming one,
- * or the most recent one while nothing is scheduled.
- */
-export async function getFeaturedEvent(now: Date): Promise<Event | undefined> {
-  const { futureEvents, pastEvents } = await getEventsSplit(now)
-  return futureEvents[0] ?? pastEvents[0]
 }

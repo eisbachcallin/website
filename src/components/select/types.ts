@@ -19,7 +19,7 @@ export type CharacterId = (typeof CHARACTER_IDS)[number]
  * Select there makes him the visitor's buddy.
  */
 export const SECRET_ID = 'nobody'
-export type SecretId = typeof SECRET_ID
+type SecretId = typeof SECRET_ID
 export const SECRET_NAME = 'Nobody'
 
 /** Anyone who can follow the visitor around: a resident or the secret one. */
@@ -27,7 +27,7 @@ export type BuddyId = CharacterId | SecretId
 
 export const isSecret = (id: string): id is SecretId => id === SECRET_ID
 
-export interface CharacterContext {
+interface CharacterContext {
   /** Visitors who prefer less motion: hold a still, characteristic pose. */
   reducedMotion: boolean
 }
@@ -35,19 +35,16 @@ export interface CharacterContext {
 /**
  * One low-poly character on the select screen.
  *
- * Conventions: one unit is one metre; a person is about 1.8 tall.
- * The character stands (or hovers) centred on the origin with its feet or
- * lowest point at y = 0 (a flyer's lowest point may float above 0; the
- * stage draws a shadow at y = 0), and faces +z, towards the camera. The
- * stage shows everyone at that same scale, so size matters: a small
- * character looks small. Only one that would overflow its slot (about
- * 2.3 wide, 2.25 tall, 2.6 deep, not counting `noSilhouette` parts) is
- * shrunk to fit.
+ * One unit is one metre; a person is about 1.8 tall. The character is
+ * centred on the origin, faces +z (the camera) and has its feet or lowest
+ * point at y = 0 (something that flies may float above it; the stage draws
+ * its shadow at y = 0). Everyone is shown at the same scale; only a
+ * character that overflows its slot (about 2.3 wide, 2.25 tall, 2.6 deep,
+ * not counting `noSilhouette` parts) is shrunk to fit.
  *
- * Every mesh uses the shared PS1 materials from `../ps1` (vertex wobble,
- * smooth vertex-normal shading). Objects that shouldn't turn into the silhouette (glows,
- * light cones, particles) set `userData.noSilhouette = true`; the stage
- * hides them while a character is shown as a silhouette.
+ * Meshes use the shared PS1 materials from `../ps1`. Glows, light cones and
+ * particles set `userData.noSilhouette = true`, so the stage hides them
+ * while the character is drawn as a silhouette.
  */
 export interface CharacterRig {
   root: Group

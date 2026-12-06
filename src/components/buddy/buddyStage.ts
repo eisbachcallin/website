@@ -1,13 +1,10 @@
 /**
- * The buddy's little 3D view: the chosen resident idling on a transparent
- * canvas, in the select's clean PS1/N64 look (low resolution, crisp
- * pixels, snapped vertices, smooth shading). One small WebGL context, at
- * most 30 frames a second, nothing while the tab is hidden, the canvas is
- * off screen or the first-visit intro plays; reduced or paused motion draws
- * one still pose (pausing holds the one it's in; played again, it carries
- * on). The 404 page shows its secret clown with it too, bigger.
+ * The buddy's 3D view: the chosen character idling on a transparent canvas
+ * in the select's PS1 look. One small WebGL context at up to 30 fps, idle
+ * while the tab is hidden, the canvas is off screen or the intro plays.
+ * Reduced or paused motion draws one still pose.
  *
- * Loaded with a dynamic import, with only that one character's module.
+ * Loaded with a dynamic import, along with only that character's module.
  */
 
 import {
@@ -19,7 +16,6 @@ import {
   type Material,
   Mesh,
   type MeshBasicMaterial,
-  type Object3D,
   PerspectiveCamera,
   Scene,
   Vector3,
@@ -34,23 +30,10 @@ import type { BuddyId, CharacterRig } from '@/components/select/types'
 export interface BuddyStage {
   /** Play the character's move (or a hop). */
   greet(): void
-  /** Development: deterministic control for screenshots. */
-  debug: {
-    /** Hold the idle loop at `t` seconds (NaN: run in real time again). */
-    freeze(t: number): void
-    /** Turn the figure (radians, 0 faces the camera). */
-    yaw(rad: number): void
-    /** Draw it as a flat dark silhouette. */
-    silhouette(on: boolean): void
-    /** Triangles in the character. */
-    triangles(): number
-    /** Frames drawn so far. */
-    frames(): number
-  }
   dispose(): void
 }
 
-export interface BuddyStageOptions {
+interface BuddyStageOptions {
   id: BuddyId
   reducedMotion: boolean
   /** Play the move once it has loaded (it was just picked). */
@@ -59,25 +42,23 @@ export interface BuddyStageOptions {
   onReady(): void
   /** No WebGL after all, or the GPU let go: hide the buddy. */
   onLost(): void
-  /** About how many lines tall the PS1 picture is (120: the buddy's). */
-  lines?: number
-  /** How much of the picture the character fills at rest, 0–1 (0.86). */
-  fill?: number
-  /** Turned this far (radians) from facing the camera (a slight three-quarter view). */
-  yaw?: number
 }
 
 const FPS = 30
 const ELEVATION = 0.16
 const FOV = 26
+/** About how many lines tall the PS1 picture is. */
+const LINES = 120
+/** How much of the picture the character fills at rest, 0–1. */
+const FILL = 0.86
+/** Turned this far (radians) from facing the camera (a slight three-quarter view). */
+const YAW = 0.32
 
 export function createBuddyStage(
   host: HTMLElement,
   options: BuddyStageOptions,
 ): BuddyStage {
   const { reducedMotion } = options
-  const LINES = options.lines ?? 120
-  const FILL = options.fill ?? 0.86
   const canvas = document.createElement('canvas')
   canvas.style.cssText =
     'position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges'
@@ -104,7 +85,7 @@ export function createBuddyStage(
   const camera = new PerspectiveCamera(FOV, 1, 0.05, 60)
 
   const turn = new Group()
-  turn.rotation.y = options.yaw ?? 0.32
+  turn.rotation.y = YAW
   scene.add(turn)
   // A soft shadow on the ground, smaller the higher someone floats.
   const blob = new Mesh(
@@ -129,15 +110,11 @@ export function createBuddyStage(
   let rw = 1
   let rh = 1
   let onScreen = true
-  let frozen = NaN
-  let silhouette = false
-  let drawn = 0
-  const shadowMat = ps1Unlit({ color: 0x14052b })
 
   function frame() {
     if (!rig) return
-    // What to keep in the picture: the body, plus some of its glow or
-    // beam above it (Visionaer's beam), not all of it.
+    // Frame the body plus some of any glow or beam above it (Visionaer's),
+    // not all of it.
     const solid = solidBox(turn)
     if (solid.isEmpty()) return
     const all = solidBox(turn, true)
@@ -200,24 +177,7 @@ export function createBuddyStage(
     if (lost) return
     // The select on /about shares the snap grid: set ours each time.
     PS1_UNIFORMS.uPs1Snap.value.set(rw / 2, rh / 2)
-    if (silhouette && rig) {
-      // (Development only: a flat dark cut-out, glows hidden.)
-      const swapped: [Mesh, Mesh['material']][] = []
-      const hidden: Object3D[] = []
-      rig.root.traverse((o) => {
-        if (o.userData.noSilhouette && o.visible) {
-          o.visible = false
-          hidden.push(o)
-        } else if ((o as Mesh).isMesh) {
-          swapped.push([o as Mesh, (o as Mesh).material])
-          ;(o as Mesh).material = shadowMat
-        }
-      })
-      renderer.render(scene, camera)
-      for (const o of hidden) o.visible = true
-      for (const [m, material] of swapped) m.material = material
-    } else renderer.render(scene, camera)
-    drawn++
+    renderer.render(scene, camera)
     if (!ready && rig) {
       ready = true
       options.onReady()
@@ -226,11 +186,7 @@ export function createBuddyStage(
 
   function step(dt: number) {
     if (!rig) return
-    if (Number.isNaN(frozen)) clock += dt
-    else {
-      clock = frozen
-      dt = 0
-    }
+    clock += dt
     rig.update(clock, dt)
     if (hopAt >= 0) {
       const u = (clock - hopAt) / 0.5
@@ -307,7 +263,6 @@ export function createBuddyStage(
 
   const resizeObserver = new ResizeObserver(resize)
   resizeObserver.observe(host)
-  // (The buddy is always on screen; the 404's clown can be scrolled away.)
   const visibleObserver = new IntersectionObserver(([entry]) => {
     onScreen = entry.isIntersecting
     sync()
@@ -338,42 +293,11 @@ export function createBuddyStage(
   canvas.addEventListener('webglcontextlost', onContextLost)
   resize()
 
-  /** Draw the current pose now (nothing is running to do it). */
-  const redraw = () => {
-    if (!rig) return
-    step(0)
-    draw()
-  }
-
   const stage: BuddyStage = {
     greet() {
       if (!rig || reducedMotion || !motionAllowed()) return
       if (rig.select) rig.select()
       else hopAt = clock
-    },
-    debug: {
-      freeze(t) {
-        frozen = t
-        redraw()
-      },
-      yaw(rad) {
-        turn.rotation.y = rad
-        redraw()
-      },
-      silhouette(on) {
-        silhouette = on
-        redraw()
-      },
-      triangles() {
-        let tris = 0
-        rig?.root.traverse((o) => {
-          const g = (o as Mesh).geometry
-          if (g)
-            tris += (g.index ? g.index.count : g.attributes.position.count) / 3
-        })
-        return Math.round(tris)
-      },
-      frames: () => drawn,
     },
     dispose() {
       if (dead) return
@@ -392,9 +316,8 @@ export function createBuddyStage(
         rig = null
       }
       disposeTree(scene)
-      shadowMat.dispose()
       renderer.dispose()
-      // (A lost context has nothing left to give back.)
+      // A lost context has nothing left to free.
       if (!lost) renderer.forceContextLoss()
       canvas.remove()
     },

@@ -71,9 +71,9 @@ without a redeploy. `/past` redirects to the homepage.
 ## Look and feel
 
 Colours are theme tokens (RGB channels in `src/app/globals.css`, used through
-Tailwind as `paper`, `surface`, `ink`, `muted`, `accent`, `on-accent` and
-`frame`), switched by `[data-theme]` for light and dark. Type is Instrument
+Tailwind as `paper`, `surface`, `ink`, `muted`, `accent` and `on-accent`),
+switched by `[data-theme]` for light and dark. Type is Instrument
 Sans for text, Inter (`font-display`, bold and tightly tracked) for titles,
 and Geist Mono only for dates, times and prices. Flyers and photos keep sharp
-corners; flyers have no border (a soft resting shadow sets them off the
-paper), photos a 1px `frame` border. UI elements are rounded.
+corners and have no border (a soft resting shadow sets them off the paper).
+UI elements are rounded.

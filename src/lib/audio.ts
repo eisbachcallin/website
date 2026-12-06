@@ -10,91 +10,48 @@ import { soundAllowed, subscribeMotion } from '@/lib/motion'
 import { useSyncExternalStore } from 'react'
 
 /**
- * The site's music: short looping soundtracks (src/config/music.ts) on a
- * few named channels, mixed by one Web Audio graph.
+ * The site's music: short looping soundtracks (src/config/music.ts) on a few
+ * named channels, mixed by one Web Audio graph.
  *
  * Channels (one loop each at a time):
- * - 'buddy': the buddy's own loop, following the visitor around the site
- *   (components/buddy/Buddy.tsx; it has its own mute, see setBuddyMuted).
- * - 'tile':  the homepage's About tile (setTileMusic). Silent while a buddy
- *   is selected: then the buddy's loop plays instead.
- * - 'rave':  the "I WANT TO RAVE!" window on /about (while hovered; a tap
- *   on touch screens).
- * - 'page':  a page's own music, free for one page at a time.
- * 'rave' and 'page' are foreground: while one plays, 'buddy' and 'tile'
- * dip (ducking) and come back after. When the foreground plays the very
- * track already playing underneath (the rave window's Breathe over a
- * Breathe buddy), it starts in step with it and the one underneath goes
- * quiet instead, so the track is never heard twice, out of step.
+ * - 'buddy': the buddy's loop (Buddy.tsx; its own mute, see setBuddyMuted).
+ * - 'tile':  the homepage's About tile; silent while a buddy is selected.
+ * - 'rave':  the "I WANT TO RAVE!" window on /about (hover, or a tap).
+ * - 'page':  a page's own music, one page at a time.
+ * 'rave' and 'page' are foreground: while one plays, 'buddy' and 'tile' dip.
+ * When the foreground plays the track already playing underneath, it starts
+ * in step and the one underneath goes quiet, so it's never heard twice.
  *
- * A character select (the /about Resident Select, the 404's Nobody) shows
- * someone: their track takes over the 'buddy' channel for as long as it
- * claims it (claimSelectMusic), so the buddy's own loop is replaced, not
- * mixed underneath. Being one channel, it can't double up or restart: a
- * select showing the buddy (or anyone with the buddy's track) leaves the
- * loop running, picking someone hands their track straight on to the buddy,
- * and letting go crossfades back to the buddy's loop (if any). The buddy's
- * mute doesn't silence a select (it's a preview, not the buddy's loop); the
- * site-wide mute and the pause do. 'rave' and 'page' still come first: the
- * select's music goes quiet under them (not just dips) and comes back.
+ * A character select (the Resident Select, the 404's Nobody) takes over the
+ * 'buddy' channel while it claims it (claimSelectMusic), so the buddy's loop
+ * is replaced, not mixed under it, and a shared track never restarts. The
+ * buddy's mute doesn't silence a select; the site-wide mute and the pause do.
  *
- * API (all safe to call any time, on the server too, where they do nothing):
- * - play(channel, track, { volume? }): loop `track` there. Another track
- *   already playing crossfades into it once it's loaded; the same track
- *   just keeps going (only the volume follows).
- * - stop(channel): fade it out.
- * - setChannelVolume(channel, volume): 0–1, glides there (~150 ms), cheap
- *   enough to call every frame.
- * - playing(channel): the track asked for there (even while muted), or null.
- * - setBuddyMusic(id | null): the buddy's loop: trackFor(id) on 'buddy'.
- * - setTileMusic(track | null, volume): the About tile's loop on 'tile'.
- * - buddyActive(): is a buddy's loop wanted ('tile' stays quiet if so)?
- * - claimSelectMusic(): { set(track | null), release() }: a character
- *   select's music, on 'buddy' in place of the buddy's loop (see above).
- *   The latest claim with a track wins; release() on unmount.
- * - isMuted / setMuted / useMuted: the site-wide mute (the speaker button
- *   next to pause). Remembered (localStorage 'ec-mute'), synced across
- *   tabs, and shown before the first paint as html[data-mute].
- * - isBuddyMuted / setBuddyMuted / useBuddyMuted: the buddy's own mute
- *   ('ec-buddy-mute'): only the buddy's own loop (not a select's music).
- * - subscribeAudio(cb): mute, buddy mute, a channel's or a select's track changed.
- * - trackFor(characterId), RAVE_TRACK: from src/config/music.ts.
- * - Sound effects (the select's blips) share the context: unlockAudio() in
- *   a gesture, then effectsContext() / effectsOutput(); see select/sound.ts.
+ * Every export is safe to call on the server, where it does nothing.
  *
- * How it behaves:
- * - Silent and idle until needed. Browsers only allow sound after the
- *   visitor has interacted with the page, so nothing is created before the
- *   first pointer, key or touch (no warnings, nothing thrown); a track
- *   wanted before then (the buddy after a reload) starts on that gesture.
- *   That first gesture also unlocks the context (Safari only allows it
- *   inside one), which sleeps again after 5 s with nothing to play.
- *   A track is fetched and decoded only once something wants to play it,
- *   and only while sound is on; decoded tracks not in use are dropped
- *   (keeping one spare), since each takes ~15 MB.
- * - Loops are gapless (decoded buffers, looped sample-accurately, with the
- *   encoder's silent edges cut off: see src/config/music.ts).
- * - Never louder than 50 %: every soundtrack goes through MAX_VOLUME, and
- *   loops heard at once share it (a loop at full over a dipped one is
- *   scaled so their levels add up to 1 at most; see reconcile).
- * - Mute and pause (src/lib/motion.ts soundAllowed()) fade everything out
- *   and suspend the context, so the loops hold their place; sound back on
- *   (that click is a gesture) resumes whatever should be playing.
- * - A loop that stops and starts again on the same channel within half a
- *   minute picks up where it left off (hovering in and out of a window).
- * - Background tabs keep playing, like any music site; nothing runs on a
- *   timer meanwhile. Leaving the page (pagehide) stops it at once.
- * - Development: window.__audio.state() shows the context, the mute and
- *   pause, and every channel's track, volume, gains and output level.
+ * - Nothing is created before the first pointer, key or touch: browsers
+ *   only allow sound after a gesture, and Safari only unlocks the context
+ *   inside one. The context sleeps after 5 s with nothing to play.
+ * - Tracks are fetched and decoded on first use, only while sound is on;
+ *   decoded tracks not in use are dropped (keeping one spare), since each
+ *   takes ~15 MB.
+ * - Loops are gapless: decoded buffers looped sample-accurately, with the
+ *   encoder's silent edges cut off (src/config/music.ts).
+ * - Never louder than MAX_VOLUME; loops heard at once share it (reconcile).
+ * - Mute and pause fade everything out and suspend the context, so loops
+ *   hold their place; sound back on resumes whatever should be playing.
+ * - A loop that restarts on the same channel within RESUME_WITHIN picks up
+ *   where it left off.
+ * - Background tabs keep playing; leaving the page (pagehide) stops it.
  */
 
 export type Channel = 'buddy' | 'tile' | 'rave' | 'page'
-export const CHANNELS: readonly Channel[] = ['buddy', 'tile', 'rave', 'page']
+const CHANNELS: readonly Channel[] = ['buddy', 'tile', 'rave', 'page']
 export type { TrackId }
 export { RAVE_TRACK, trackFor }
 
 /** No soundtrack ever plays louder than this (of full scale). */
-export const MAX_VOLUME = 0.5
+const MAX_VOLUME = 0.5
 /** Seconds: start, stop, crossfade, mute and duck fades. */
 const FADE = 0.45
 /** Seconds: setChannelVolume's glide. */
@@ -102,9 +59,8 @@ const GLIDE = 0.15
 /** 'buddy' and 'tile' while 'rave' or 'page' plays. */
 const DUCK = 0.2
 /**
- * The same, while 'buddy' carries a character select's music (it gives
- * way), or while it plays the very track playing over it (the buddy's
- * Breathe under the rave window's): one copy, never two out of step.
+ * The dip while 'buddy' carries a character select's music, or plays the
+ * foreground's own track (heard once, never twice out of step).
  */
 const DUCK_SELECT = 0
 /**
@@ -149,10 +105,6 @@ class Ramp {
     param.value = value
   }
 
-  get target() {
-    return this.to
-  }
-
   at(t: number) {
     if (t >= this.t1 || this.t1 <= this.t0) return this.to
     if (t <= this.t0) return this.from
@@ -178,8 +130,6 @@ class Ramp {
 }
 
 interface Voice {
-  /** Counts up with every voice started (the debug hook shows restarts). */
-  id: number
   track: TrackId
   source: AudioBufferSourceNode
   gain: GainNode
@@ -238,8 +188,6 @@ let outRamp: Ramp | null = null
 let music: GainNode | null = null
 /** Sound effects (the select's blips). */
 let effects: GainNode | null = null
-/** Development: measures what actually comes out. */
-let meter: AnalyserNode | null = null
 
 /** Decoded tracks, least recently used first. */
 const buffers = new Map<TrackId, AudioBuffer>()
@@ -250,7 +198,6 @@ const failed = new Set<TrackId>()
 
 /** Character selects showing someone (claimSelectMusic), oldest first. */
 const claims: { track: TrackId | null }[] = []
-let voices = 0
 
 let muted: boolean | null = null
 let buddyMuted: boolean | null = null
@@ -368,11 +315,6 @@ function context(): AudioContext | null {
     music.connect(out)
     effects = c.createGain()
     effects.connect(out)
-    if (process.env.NODE_ENV !== 'production') {
-      meter = c.createAnalyser()
-      meter.fftSize = 2048
-      out.connect(meter)
-    }
     for (const name of CHANNELS) {
       const ch = channels[name]
       ch.node = c.createGain()
@@ -472,7 +414,7 @@ function load(id: TrackId) {
 function position(v: Voice, now: number) {
   const len = v.loopEnd - v.loopStart
   if (len <= 0) return v.loopStart
-  // (Not started yet, a moment ahead: where it will.)
+  // Not started yet (scheduled a moment ahead): where it will start.
   const p = v.offset + Math.max(0, now - v.startedAt)
   return p < v.loopEnd ? p : v.loopStart + ((p - v.loopStart) % len)
 }
@@ -498,10 +440,9 @@ function start(
   const now = c.currentTime
   const at = now + LEAD
   const [loopStart, loopEnd] = loopPoints(TRACKS[id], buffer)
-  // The same track already playing on another channel (the buddy's, as
-  // the rave window starts the same one): in step with it, so the two
-  // hand over without a seam (and the other one goes quiet, see
-  // reconcile). Otherwise, back within half a minute: carry on from there.
+  // In step with the same track on another channel, so they hand over
+  // without a seam (reconcile quiets the other one); otherwise carry on
+  // from where it stopped, if that was within RESUME_WITHIN.
   const twin = twinOf(ch, id)
   const saved = ch.resume.get(id)
   const offset = twin
@@ -516,7 +457,6 @@ function start(
   source.loopEnd = loopEnd
   const gain = c.createGain()
   const voice: Voice = {
-    id: ++voices,
     track: id,
     source,
     gain,
@@ -540,7 +480,7 @@ function start(
 /** Stop a voice for good, now. */
 function kill(ch: ChannelState, v: Voice) {
   window.clearTimeout(v.timer)
-  // (A faded one already noted where its fade began.)
+  // A faded one already noted where its fade began.
   if (ctx && !v.dying)
     ch.resume.set(v.track, [position(v, ctx.currentTime), ctx.currentTime])
   // Just played: the last one to be dropped.
@@ -627,9 +567,7 @@ function reconcile() {
   // Under 'rave' or 'page': a dip, or quiet for the same track (in step).
   const duckOf = (name: Channel, eff: TrackId) =>
     !BACKGROUND[name] || !fg.length ? 1 : fg.includes(eff) ? DUCK_SELECT : dip
-  // Loops heard at once share the ceiling: the rave window's at full over
-  // the buddy's dipped one would add up to more than MAX_VOLUME, so their
-  // levels are scaled to add up to 1 at most.
+  // Loops heard at once share the ceiling: their levels add up to 1 at most.
   let total = 0
   for (const name of CHANNELS) {
     const eff = ready(name)
@@ -805,8 +743,7 @@ function init() {
 
 if (browser()) init()
 
-// ——— The API ———
-
+/** Loop `track` on `channel`; another track there crossfades into it once loaded. */
 export function play(
   channel: Channel,
   track: TrackId,
@@ -823,6 +760,7 @@ export function play(
   notify()
 }
 
+/** Fade the channel out. */
 export function stop(channel: Channel) {
   const ch = channels[channel]
   if (ch.want === null) return
@@ -845,21 +783,11 @@ export function setChannelVolume(
   schedule()
 }
 
-/** The track asked for on a channel (even while muted), or null. */
-export function playing(channel: Channel): TrackId | null {
-  return channels[channel].want
-}
-
 /** The buddy's loop: their track on 'buddy', or silence for null. */
 export function setBuddyMusic(id: string | null) {
   const track = id ? trackFor(id) : null
   if (track) play('buddy', track, { volume: 1 })
   else stop('buddy')
-}
-
-/** Is a buddy's loop wanted? Then 'tile' stays quiet. */
-export function buddyActive(): boolean {
-  return channels.buddy.want !== null
 }
 
 export interface SelectMusic {
@@ -873,13 +801,10 @@ export interface SelectMusic {
 
 /**
  * A character select's music: while set to a track, it plays on 'buddy' in
- * place of the buddy's own loop, so the two never sound together, the same
- * track never restarts or doubles, and picking someone hands their track on
- * to the buddy without a seam. Another track crossfades (once loaded);
- * release() (or set(null)) crossfades back to the buddy's loop, or fades
- * out. The latest claim with a track wins, so mount and unmount order
- * doesn't matter. Not silenced by the buddy's mute, only by the site's mute
- * and the pause; 'rave' and 'page' still go over it.
+ * place of the buddy's own loop, so picking someone hands their track on to
+ * the buddy without a seam. Another track crossfades in once loaded;
+ * release() or set(null) crossfades back to the buddy's loop. The latest
+ * claim with a track wins, so mount and unmount order doesn't matter.
  */
 export function claimSelectMusic(): SelectMusic {
   const claim: { track: TrackId | null } = { track: null }
@@ -989,110 +914,4 @@ export function effectsContext(): AudioContext | null {
 /** Where sound effects go: under the mute and the pause, not the music's ceiling. */
 export function effectsOutput(): AudioNode | null {
   return effects
-}
-
-// ——— Development: window.__audio ———
-
-function snapshot() {
-  const now = ctx?.currentTime ?? 0
-  const gate = outRamp?.at(now) ?? 0
-  let peak = 0
-  if (meter) {
-    const data = new Float32Array(meter.fftSize)
-    meter.getFloatTimeDomainData(data)
-    for (const x of data) peak = Math.max(peak, Math.abs(x))
-  }
-  // Everything playing now, fading voices included, of full scale.
-  let mix = 0
-  for (const name of CHANNELS) {
-    const ch = channels[name]
-    const level = ch.level?.at(now) ?? 0
-    let heard = ch.voice?.fade.at(now) ?? 0
-    for (const v of ch.dying) heard += v.fade.at(now)
-    mix += gate * MAX_VOLUME * level * heard
-  }
-  return {
-    context: ctx?.state ?? 'none',
-    time: Number(now.toFixed(3)),
-    gestured: browser() && mayStart(),
-    muted: isMuted(),
-    paused: !soundAllowed(),
-    buddyMuted: isBuddyMuted(),
-    audible: audible(),
-    max: MAX_VOLUME,
-    gate: Number(gate.toFixed(4)),
-    /** Measured: the loudest sample in the last ~43 ms of output. */
-    peak: Number(peak.toFixed(4)),
-    /** Computed: every voice's gain added up (never above `max`). */
-    mix: Number(mix.toFixed(4)),
-    /** A character select's track, standing in for the buddy's on 'buddy'. */
-    select: selectTrack(),
-    claims: claims.map((cl) => cl.track),
-    channels: Object.fromEntries(
-      CHANNELS.map((name) => {
-        const ch = channels[name]
-        const v = ch.voice
-        const level = ch.level?.at(now) ?? 0
-        const voice = v?.fade.at(now) ?? 0
-        return [
-          name,
-          {
-            want: ch.want,
-            effective: effective(name),
-            track: v?.track ?? null,
-            /** The playing voice's number: a new one means it (re)started. */
-            id: v?.id ?? null,
-            volume: ch.volume,
-            ducked: ch.duck < 1,
-            duck: ch.duck,
-            /** Its share of the ceiling with other channels playing. */
-            share: ch.share,
-            level: Number(level.toFixed(4)),
-            voice: Number(voice.toFixed(4)),
-            /** What reaches the speakers, of full scale: gate × 0.5 × level × voice. */
-            gain: Number((gate * MAX_VOLUME * level * voice).toFixed(4)),
-            target: Number(
-              (
-                (outRamp?.target ?? 0) *
-                MAX_VOLUME *
-                (ch.level?.target ?? 0) *
-                (v?.fade.target ?? 0)
-              ).toFixed(4),
-            ),
-            position: v ? Number(position(v, now).toFixed(2)) : null,
-            loop: v
-              ? [Number(v.loopStart.toFixed(4)), Number(v.loopEnd.toFixed(4))]
-              : null,
-            /** Voices fading out: [track, voice gain]. */
-            fading: [...ch.dying].map((d) => [
-              d.track,
-              Number(d.fade.at(now).toFixed(4)),
-            ]),
-          },
-        ]
-      }),
-    ),
-    decoded: [...buffers.entries()].map(([id, b]) => ({
-      id,
-      seconds: Number(b.duration.toFixed(3)),
-      frames: b.length,
-      rate: b.sampleRate,
-    })),
-    loading: [...loading],
-    failed: [...failed],
-  }
-}
-
-if (process.env.NODE_ENV !== 'production' && browser()) {
-  ;(window as unknown as { __audio: unknown }).__audio = {
-    state: snapshot,
-    play,
-    stop,
-    setChannelVolume,
-    setBuddyMusic,
-    setTileMusic,
-    setMuted,
-    setBuddyMuted,
-    buddyActive,
-  }
 }

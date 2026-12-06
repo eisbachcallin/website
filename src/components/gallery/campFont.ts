@@ -1,11 +1,10 @@
 import { Monoton } from 'next/font/google'
 
 /**
- * The Camp tile's word, set like a resident's name (see
- * `select/nameStyles.ts`): its own display face with a gradient fill and a
- * glow, here Monoton, the retro neon-tube letters, lit pink to periwinkle
- * like the alien sign it sits under. One weight, latin only, never
- * preloaded: only the gallery's canvas uses it, and it waits for it.
+ * The Camp tile's word, styled like a resident's name (`select/nameStyles.ts`):
+ * Monoton with a gradient fill and glow, lit like the alien sign above it.
+ * Not preloaded: only the canvas tile (which waits for it) and the fallback
+ * grid use it.
  */
 export const campFont = Monoton({
   subsets: ['latin'],

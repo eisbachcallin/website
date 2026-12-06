@@ -38,7 +38,7 @@ export interface FrameParams {
   /** Lens centre on screen (CSS px). */
   cx: number
   cy: number
-  /** Offset of the ball's centre from (cx, cy) — makes it wobble. */
+  /** Offset of the ball's centre from (cx, cy), for the wobble. */
   offX: number
   offY: number
   /** The lens (see Lens in math.ts): centre magnification and ball radius. */
@@ -58,11 +58,10 @@ const SEG_X = 12
 const SEG_Y = 16
 
 /**
- * Poster shadows (screen px at the centre of the ball). At rest, the event
- * page's resting shadow (0 30px 60px -34px) made small for a tile this wide
- * (REST_REF_W, the centre poster on a laptop): a soft edge peeking out under
- * the poster, barely at its sides. Lifted (lift 1), a touch bigger than the
- * poster and further down.
+ * Poster shadows, in screen px at the centre of the ball. At rest: the event
+ * page's resting shadow (0 30px 60px -34px) scaled to a tile REST_REF_W wide
+ * (the centre poster on a laptop), peeking out under the poster. Lifted
+ * (lift 1): a touch bigger than the poster and further down.
  */
 const REST_REF_W = 420
 const REST = { blur: 16, spread: -5, drop: 9 }
@@ -79,8 +78,7 @@ const LIFTED = 0.002
 
 /**
  * A shadow measure (screen px) from its resting value, scaled to the poster
- * (`size`), to its lifted one, by `lift`. (A plain function: it runs for
- * every poster every frame.)
+ * (`size`), to its lifted one, by `lift`. Runs for every poster every frame.
  */
 function shadowMix(rest: number, hover: number, size: number, lift: number) {
   return rest * size + (hover - rest * size) * lift
@@ -173,9 +171,8 @@ const float R = 0.165;  // eye radius, in tile widths
 const float PR = 0.078; // pupil radius
 const vec3 PUPIL = vec3(0.067, 0.067, 0.078); // dark in both themes: the eyeball is always white
 
-// A plain white eyeball in a dark ring. Blinking, a lid in the tile's own
-// colour, a shade darker, comes down over it; open, the lid sits clear above
-// the eye, so not a hair of it shows.
+// A white eyeball in a dark ring. Blinking, a lid a shade darker than the
+// tile comes down over it; open, the lid sits clear above the eye.
 void eye(vec2 p, vec2 c, vec2 look, inout vec3 col) {
   float d = length(p - c);
   float aa = max(fwidth(d), 1e-4);
@@ -359,7 +356,7 @@ export class Renderer {
     this.init()
   }
 
-  /** (Re)create GPU objects — also used after a lost context is restored. */
+  /** (Re)create GPU objects; also called after a lost context is restored. */
   init() {
     const gl = this.gl
     const program = gl.createProgram()!
@@ -518,12 +515,10 @@ export class Renderer {
   }
 
   /**
-   * A poster's soft drop shadow, drawn round the ball like the poster itself:
-   * a blurred rounded box. At rest it's the event page's resting shadow made
-   * small (tucked in under the poster, peeking out below it), sized to the
-   * poster, so it grows and shrinks with its pop-in and press; lifted
-   * (hovered), it grows into a box a touch bigger than the poster, a few px
-   * further down, and its size, drop and strength grow with the lift.
+   * A poster's soft drop shadow: a blurred rounded box, drawn round the ball
+   * like the poster. At rest it's sized to the poster, so it follows pop-in
+   * and press; lifted (hovered), its size, drop and strength grow with the
+   * lift.
    */
   private drawShadow(t: DrawTile, s: number, shade: Shade) {
     const gl = this.gl

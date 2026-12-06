@@ -11,16 +11,13 @@ import { disposeTree, ps1Unlit } from '../ps1'
 import type { CharacterFactory } from '../types'
 
 /**
- * Weiky, techno DJ, whose sets were once likened to an exotic fruit: the
- * dancing banana. A pixel-art sprite printed on a paper cut-out that stands
- * in the 3D world. From the front it's the GIF, crouching into a crescent
- * and throwing its gloved hands up at ten frames a second; turn it and it's
- * a sheet of paper, plain card on the back with the print showing through.
- * Select it and the shades come down, it hops into a spin and dances double
- * time.
+ * Weiky as the dancing banana: a pixel-art sprite printed on a paper
+ * cut-out standing in the 3D scene. The front plays the GIF's bounce at ten
+ * frames a second; the back is plain card with the print showing through.
+ * Selected, it puts on shades, hops into a spin and dances double time.
  */
 
-// ───────────── The sprite sheet ─────────────
+// The sprite sheet.
 
 /** One frame, in pixels. */
 const FW = 48
@@ -481,7 +478,7 @@ function drawSheet() {
   return data
 }
 
-// ───────────── The paper cut-out ─────────────
+// The paper cut-out.
 
 /** The card's height in metres: the sheet's pixels are about 2.6 cm. */
 const CARD_H = 1.66

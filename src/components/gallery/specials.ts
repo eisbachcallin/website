@@ -1,8 +1,8 @@
 /**
  * The non-flyer tiles on the wall (about, camp, "what's next"), painted on a
  * canvas in the site's CI so they can live in the WebGL gallery like posters.
- * Camp is the odd one out: the alien neon sign with its name lit up in a
- * face of its own (see `campFont.ts`), like a resident's.
+ * Camp is the alien neon sign with its name lit up in its own face
+ * (`campFont.ts`).
  */
 
 import { campFontReady, drawCampWord } from './campFont'

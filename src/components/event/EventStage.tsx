@@ -59,18 +59,16 @@ function setGrow(
   if (now) poster.style.transition = 'none'
   stage.style.setProperty('--grow', grow.toFixed(4))
   if (now) {
-    // Applied with no transition (a call a minifier keeps forces the style
-    // update), then the poster is back to its CSS.
+    // Flush styles (a call minifiers keep) so the change skips the transition.
     poster.getBoundingClientRect()
     poster.style.transition = ''
   }
 }
 
 /**
- * Right after the poster (probe, poster, script): a full page load measures
- * --grow while the HTML is parsed, so a poster that starts in the middle
- * (the info hidden earlier, InfoScript) has its size at the first paint, not
- * once React arrives.
+ * Inline right after the poster (probe, poster, script): on a full page load
+ * it sets --grow while the HTML is parsed, so a poster that starts centred
+ * (info hidden earlier, InfoScript) has its size at the first paint.
  */
 const GROW_SCRIPT = `try{var p=document.currentScript.previousElementSibling;(${setGrow})(p.parentElement,p.previousElementSibling,p,true)}catch(e){}`
 
@@ -117,20 +115,17 @@ export default function EventStage({
   const landing = useRef<Landing | null>(null)
   const landed = useRef(false)
 
-  // Only set on a client-side navigation from the wall (see flyerTransition).
-  // Motion paused or reduced: no flight, the page just appears (its CSS
-  // entrance is a short fade for reduced motion, instant when paused).
+  // Set only on a client-side navigation from the wall (flyerTransition.ts),
+  // and only while motion is allowed.
   const [flight] = useState<FlyerFlight | null>(() => {
     const f = takeFlight(slug)
     return f && motionAllowed() ? f : null
   })
-  // Split screen (InfoPanel.tsx SPLIT): the info beside the poster.
   const { hidden, collapsed, setHidden } = useInfoPanel(INFO_KEY)
 
-  // How much bigger the poster gets when it moves to the middle (setGrow).
-  // Before the flight below (it lands on the poster's box), and the first
-  // time at once: a poster already in the middle (the info hidden earlier)
-  // is at its size from the start, not growing into it.
+  // --grow (setGrow), before the flight below, which lands on the poster's
+  // box. The first time without a transition, so a poster that starts
+  // centred doesn't grow into place.
   useLayoutEffect(() => {
     const stage = stageRef.current
     const poster = posterRef.current
@@ -194,7 +189,7 @@ export default function EventStage({
   }
 
   function onCloseClick(e: MouseEvent<HTMLAnchorElement>) {
-    // New tab, new window: let the link do its thing.
+    // Modified clicks open a new tab or window as usual.
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
       return
     e.preventDefault()

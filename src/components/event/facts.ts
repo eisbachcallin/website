@@ -5,7 +5,7 @@
  * Event files write them as `<RenderDoors … />` and `<RenderLocation … />`. The
  * event page lifts both onto the ticket at the top and drops them (and any
  * section left empty) from the write-up. Anything that doesn't parse cleanly
- * simply stays in the MDX and renders in place, so nothing is ever lost.
+ * stays in the MDX and renders in place.
  */
 
 export interface DoorsInfo {
@@ -27,7 +27,7 @@ export interface LocationInfo {
   mapUrl: string
 }
 
-export interface EventFacts {
+interface EventFacts {
   doors?: DoorsInfo
   location?: LocationInfo
   /** The MDX body without the lifted components and without empty sections. */
@@ -61,7 +61,7 @@ function readTag(source: string, name: string) {
             return ''
           },
         )
-        // Something we can't read (a variable, a nested object): give up on it.
+        // Unreadable (a variable, a nested object): leave the tag alone.
         if (leftover.trim()) return '\0'
         attrs[key] = entries
       } else {
@@ -110,7 +110,7 @@ function readLocation(source: string) {
 }
 
 /** Google Maps search link, for venues that only come with an address. */
-export function mapSearchUrl(query: string) {
+function mapSearchUrl(query: string) {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
 }
 

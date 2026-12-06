@@ -6,17 +6,15 @@ import { useState } from 'react'
 import { setGalleryView, useGalleryView } from './viewStore'
 
 /**
- * One round button that flips the wall between shuffled and by date. Like the
- * theme toggle, its icon, tooltip and label all show what a click does: a
- * calendar ("Sort by date") while shuffled, shuffle arrows ("Shuffle") while
- * sorted by date. Only on the homepage.
+ * Round button that flips the wall between shuffled and by date. Like the
+ * theme toggle, its icon, tooltip and label show what a click will do. Only
+ * on the homepage.
  */
 export default function SortSwitch({ className }: { className?: string }) {
   const byDate = useGalleryView() === 'row'
-  // An action label, like the theme toggle's, and the same words as the
-  // tooltip, so what people see is what a screen reader or voice control
-  // calls it. No aria-pressed: next to a label that names the action, a
-  // pressed state would read as the opposite.
+  // Same words as the tooltip, so screen readers and voice control match what
+  // people see. No aria-pressed: next to an action label it would read as the
+  // opposite.
   const label = byDate ? 'Shuffle' : 'Sort by date'
   // The icons only animate once clicked: on a ?view=date link the server
   // renders the shuffled state and hydration swaps it, which shouldn't spin.

@@ -85,7 +85,7 @@ function fold(line: string) {
 }
 
 /** Doors and price as one line, e.g. 'Doors 23:00 · 12€ (8€ before midnight)'. */
-export function doorsSummary(doors: DoorsInfo) {
+function doorsSummary(doors: DoorsInfo) {
   let summary = `Doors ${formatTime(doors.timeDoors)} · ${formatPrice(doors.price).label}`
   if (doors.before) {
     summary += ` (${formatPrice(doors.before.priceBefore).label} before ${formatDeadline(doors.before.timeBefore)})`

@@ -87,18 +87,15 @@ function ownsEnter(el: Element | null) {
 }
 
 /**
- * The about page's PS1-style character select, made to live inside a
- * window: the residents stand on a turntable on deep purple; ◄ ► (or arrow
- * keys, a swipe, a click on a silhouette) turn it, and the panel follows
- * whoever is in front. SELECT (or Enter, or a click on the front character)
- * picks them: their move, a "<NAME> SELECTED!" moment, and then a small
- * version of them follows the visitor around the site. three.js loads after
- * paint; without WebGL 2 the residents show as a plain list.
+ * The about page's PS1-style character select, shown inside a window. ◄ ►,
+ * the arrow keys, a drag or a click on a neighbour turn the ring; the panel
+ * shows whoever is in front. Select (or Enter, or a click on the front
+ * character) plays their move and banner, then makes them the buddy.
+ * three.js loads after paint; without WebGL 2 the residents show as a list.
  *
- * Music: whoever is in front plays their own track (src/config/music.ts),
- * in place of the buddy's loop (claimSelectMusic in src/lib/audio.ts), and
- * picking them hands it on to the buddy without a seam. It stops when the
- * select goes (or `music` turns off) and the buddy's loop comes back.
+ * The front resident's track replaces the buddy's loop while the select is
+ * mounted (claimSelectMusic in src/lib/audio.ts), so picking them hands the
+ * music on to the buddy without a seam.
  */
 export default function ResidentSelect({
   residents,
@@ -210,7 +207,7 @@ export default function ResidentSelect({
         pending.current = null
         chooseBuddy(r.id, r.name)
       },
-      // (Read now, not a dependency: a new select() would rebuild the stage.)
+      // Read here, not as a dependency: a new select() would rebuild the stage.
       motionAllowed() ? BUDDY_AFTER : 0,
     )
     window.clearTimeout(bannerTimer.current)
@@ -281,8 +278,6 @@ export default function ResidentSelect({
     }
     let first = fromHash()
     if (first < 0 && startId) first = find(startId)
-    // Someone's already following: the cursor starts on them, like a game
-    // remembering your pick.
     if (first < 0) first = find(readBuddy()?.id ?? '')
     if (first >= 0 && first !== indexRef.current) {
       indexRef.current = first
@@ -303,11 +298,10 @@ export default function ResidentSelect({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ordered, showFront])
 
-  // Whoever is in front plays their track (not the plain list's fallback).
-  // It reads indexRef, which the effect above has just pointed at the
-  // starting resident (the URL's, or the buddy's), so the first render's
-  // placeholder never sounds. On arrival it starts at once; after that a
-  // new track waits for the ring to rest (meanwhile the last one goes on).
+  // The front resident's track (not in the fallback list). Reads indexRef,
+  // which the effect above has just set, so the first render's placeholder
+  // never plays. The first track starts at once; later ones wait for the
+  // ring to rest.
   useEffect(() => {
     const claim = musicRef.current
     if (!claim) return
@@ -646,11 +640,8 @@ export default function ResidentSelect({
         </article>
       </div>
 
-      {/* A classic status bar: the sound, and how to play. The speaker is
-          the site's mute (the same as the button next to pause), so there's
-          one mute for the blips and all the music. While motion and sound
-          are paused (the site's button) it shows off and can't be switched;
-          the mute is kept for after. */}
+      {/* Status bar. The speaker is the site-wide mute; while motion is
+          paused it shows off and is disabled, keeping the mute for after. */}
       <div className={styles.status}>
         <button
           type='button'
@@ -673,9 +664,8 @@ export default function ResidentSelect({
           }}
           className={clsx(win.field, styles.sound)}
         >
-          {/* Both, the right one picked by html[data-mute] (set before the
-              first paint: MuteToggle.tsx) and the pause's html[data-motion],
-              so it's right before React has hydrated too. */}
+          {/* Both icons; html[data-mute] and html[data-motion] (set before
+              first paint) pick one, so it's right before hydration. */}
           <span className='contents [html[data-motion=paused]_&]:hidden [html[data-mute]_&]:hidden'>
             <SpeakerIcon muted={false} />
           </span>

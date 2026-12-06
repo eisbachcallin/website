@@ -337,7 +337,7 @@ const factory: CharacterFactory = ({ reducedMotion }) => {
   const alien = new Group()
   root.add(alien)
 
-  // ---- torso: lying on its back, hips at +x, shoulders at -x ------------------
+  // Torso: lying on its back, hips at +x, shoulders at -x.
   const torso = add(
     alien,
     new LatheGeometry(
@@ -362,7 +362,7 @@ const factory: CharacterFactory = ({ reducedMotion }) => {
   torso.rotation.z = Math.PI / 2 // the lathe's +y runs towards the head (-x)
   torso.scale.set(0.76, 1, 1) // flat chest: its depth is now vertical
 
-  // ---- head: resting on the back of the skull, face turned to the camera ------
+  // Head: resting on the back of the skull, face turned to the camera.
   const NECK = new Vector3(-0.22, 0.085, 0)
   const head = new Group()
   head.scale.setScalar(0.76)
@@ -419,7 +419,7 @@ const factory: CharacterFactory = ({ reducedMotion }) => {
   const neck = add(alien, limbGeo(0.03, 0.026), mat.skin)
   span(neck, new Vector3(-0.185, 0.08, 0), head.position)
 
-  // ---- torch on the chest, pointing straight up ---------------------------------
+  // Torch on the chest, pointing straight up.
   const TORCH_AT = new Vector3(-0.085, 0.15, 0)
   const torch = new Group()
   torch.position.copy(TORCH_AT)
@@ -465,7 +465,7 @@ const factory: CharacterFactory = ({ reducedMotion }) => {
   const fistGeo = new OctahedronGeometry(0.032, 0)
   for (const g of GRIPS) add(torch, fistGeo, mat.skin, g.x, g.y, g.z)
 
-  // ---- arms: elbows on the ground, hands on the torch -------------------------
+  // Arms: elbows on the ground, hands on the torch.
   const jointGeo = new OctahedronGeometry(0.024, 0)
   const upperGeo = limbGeo(0.022, 0.019)
   const foreGeo = limbGeo(0.019, 0.016)
@@ -482,7 +482,7 @@ const factory: CharacterFactory = ({ reducedMotion }) => {
   })
   const hand = new Vector3()
 
-  // ---- legs: one knee up, the other crossed over it -----------------------------
+  // Legs: one knee up, the other crossed over it.
   const thighGeo = limbGeo(0.036, 0.028)
   const shinGeo = limbGeo(0.028, 0.02)
   const footGeo = new BoxGeometry(0.055, 0.026, 0.115).translate(0, 0, 0.045)
@@ -513,7 +513,7 @@ const factory: CharacterFactory = ({ reducedMotion }) => {
     new Vector3(1, -0.08, 0).normalize(),
   )
   // Near leg: knee dropped out towards the camera, ankle across the other
-  // knee, foot sticking up in the air (it bobs to a tune only it hears).
+  // knee, foot sticking up in the air.
   const crossed = legParts(mat.skin)
   {
     const hip = new Vector3(0.15, 0.06, 0.05)
@@ -529,7 +529,6 @@ const factory: CharacterFactory = ({ reducedMotion }) => {
     new Vector3(0.55, 0.82, -0.12).normalize(),
   )
 
-  // ---- beam ----------------------------------------------------------------------
   const beam = new Group()
   beam.position.y = LENS_Y + 0.004
   torch.add(beam)
@@ -584,7 +583,6 @@ const factory: CharacterFactory = ({ reducedMotion }) => {
     alien.position.set(-c.x, 0, -c.z)
   }
 
-  // ---- galaxy -------------------------------------------------------------------
   const galaxyReveal = makeReveal()
   const fieldReveal = makeReveal()
   const anchor = new Group()
@@ -635,7 +633,6 @@ const factory: CharacterFactory = ({ reducedMotion }) => {
   for (const o of [anchor, galaxy, core, halo, field])
     o.userData.noSilhouette = true
 
-  // ---- animation ------------------------------------------------------------------
   const tmpM = new Matrix4()
   const qTmp = new Quaternion()
   const X = new Vector3(1, 0, 0)

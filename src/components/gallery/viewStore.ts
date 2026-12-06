@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react'
  * the gallery. Lives outside React so the header (rendered on every page) and
  * the gallery (mounted only on the homepage, in the browser) stay in sync.
  */
-export type GalleryView = 'grid' | 'row'
+type GalleryView = 'grid' | 'row'
 
 /** sessionStorage key of the gallery's saved state (see Gallery.tsx). */
 export const GALLERY_STORAGE_KEY = 'ebc:gallery:v3'
@@ -13,13 +13,11 @@ export const GALLERY_STORAGE_KEY = 'ebc:gallery:v3'
 let view: GalleryView | null = null
 const listeners = new Set<() => void>()
 
-// Back/forward navigation: only then does the wall return to where the
-// visitor was. Every other visit starts on the newest flyer.
+// Only a back/forward navigation returns the wall to where the visitor was.
 let poppedAt = -Infinity
 let wallShown = false
 if (typeof window !== 'undefined') {
-  // Only a Back/Forward that lands on the wall counts (location has already
-  // changed when popstate fires).
+  // location has already changed when popstate fires.
   window.addEventListener('popstate', () => {
     poppedAt = location.pathname === '/' ? performance.now() : -Infinity
   })
@@ -68,7 +66,7 @@ function initial(): GalleryView {
   return 'grid'
 }
 
-export function getGalleryView(): GalleryView {
+function getGalleryView(): GalleryView {
   if (view === null) view = typeof window === 'undefined' ? 'grid' : initial()
   return view
 }

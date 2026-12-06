@@ -9,7 +9,7 @@
  */
 
 /** Widths the default Next.js image config allows (imageSizes + deviceSizes). */
-export const TIERS = [128, 256, 384, 640, 828, 1080] as const
+const TIERS = [128, 256, 384, 640, 828, 1080] as const
 
 /** The tier every poster keeps resident. */
 const BASE_TIER = 1 // 256w
@@ -18,7 +18,7 @@ export function optimizedUrl(src: string, width: number) {
   return `/_next/image?url=${encodeURIComponent(src)}&w=${width}&q=75`
 }
 
-export function tierFor(px: number) {
+function tierFor(px: number) {
   for (let i = 0; i < TIERS.length; i++) if (TIERS[i] >= px * 0.9) return i
   return TIERS.length - 1
 }
@@ -52,7 +52,7 @@ interface Upload {
   url: string
 }
 
-export interface TextureOptions {
+interface TextureOptions {
   /** Budget for the sharper, evictable textures. */
   hiBudgetBytes: number
   maxInflight: number

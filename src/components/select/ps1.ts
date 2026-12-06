@@ -12,12 +12,10 @@ import {
 } from 'three'
 
 /**
- * Shared bits of the PS1/N64 look. The PlayStation had no sub-pixel
- * precision, so vertices snap to the (low) screen resolution and polygons
- * wobble a little as they move. Lighting is simple and smooth across the
- * faces (Gouraud-style, from the vertex normals), on flat colours or small
- * textures. The stage draws at about 320 lines and sets `uPs1Snap` to half
- * its size in pixels, so the snap is one pixel.
+ * Shared bits of the PS1 look. The PlayStation had no sub-pixel precision,
+ * so vertices snap to the low screen resolution and polygons wobble as they
+ * move. Each stage sets `uPs1Snap` to half its render size in pixels, so
+ * the snap is one pixel.
  */
 export const PS1_UNIFORMS = {
   uPs1Snap: { value: new Vector2(160, 120) },
@@ -43,7 +41,7 @@ export function ps1Patch<M extends Material>(material: M): M {
   return material
 }
 
-export interface Ps1MaterialOptions {
+interface Ps1MaterialOptions {
   color?: ColorRepresentation
   /** Use the geometry's `color` attribute (multiplied by `color`). */
   vertexColors?: boolean

@@ -14,23 +14,18 @@ import {
 import styles from './InfoPanel.module.css'
 
 /**
- * The info column that the event, about and camp pages share, and the
+ * The info column shared by the event, about and camp pages, and its
  * "Hide info" pill. On a split screen (SPLIT) the info is a column on the
- * right; the pill, top right, slides it out to the right and the rest of the
- * page takes the room (each page decides how: the event's poster glides to
- * the middle and grows, the about select widens and the windows centre, the
- * camp photos grow). Its choice is
- * remembered for the session, per page (`storageKey`: all event pages share
- * one). Hidden, the column is inert and out of the accessibility tree.
- * Phones: a plain scrolling page, no pill.
+ * right; the pill slides it out and each page decides how the rest takes the
+ * room. The choice is remembered for the session per `storageKey` (all event
+ * pages share one). Hidden, the column is inert and out of the accessibility
+ * tree. Phones: a plain scrolling page, no pill.
  *
- * The pieces: useInfoPanel (the state), InfoControls + InfoToggle (the pill,
- * top right), InfoScript (applies a remembered "hidden" before the first
- * paint), infoFrameAttrs + `frameClass` on the page's frame (data-info, and
- * the spring the rest of the page moves on), infoColumnAttrs + the
- * `panelClass` slide on the column (InfoPanel.module.css). InfoSplit and
- * InfoColumn put them together for a server-rendered page; the event page
- * (EventStage.tsx) uses the pieces itself.
+ * The pieces: useInfoPanel (state), InfoControls + InfoToggle (the pill),
+ * InfoScript (applies a remembered "hidden" before the first paint),
+ * infoFrameAttrs + `frameClass` on the page's frame, infoColumnAttrs +
+ * `panelClass` on the column. InfoSplit and InfoColumn put them together;
+ * EventStage.tsx uses the pieces itself.
  */
 
 /**
@@ -111,9 +106,8 @@ export function useInfoPanel(storageKey: string) {
 }
 
 /**
- * Top right, on the header's row, level with the logo and the bar: even at
- * 320px the bar leaves the event page's × its own 44px with air on both
- * sides. First in the tab order after the header.
+ * Top right, level with the logo and the nav bar; at 320px the bar still
+ * leaves room for the event page's 44px close button.
  */
 export function InfoControls({ children }: { children: ReactNode }) {
   return (
@@ -181,15 +175,10 @@ export function InfoToggle({
 }
 
 /**
- * Put it first inside the page's frame (the element with data-info, spread
- * from infoFrameAttrs), after the pill. A full page load (a reload, a direct
- * visit) with the info hidden earlier in the session: it marks the frame and
- * the pill hidden as soon as the frame opens, before anything in it is
- * parsed, so even a paint mid-way through the HTML already has the info out
- * of the way, no slide on load. React then agrees (both elements suppress
- * the hydration warning for it). Client-side navigations render the right
- * state straight away; there it's an inert text/plain block, so React has no
- * script to warn about (Next's "Preventing flash before hydration" guide).
+ * Goes first inside the page's frame. On a full page load with the info
+ * hidden earlier in the session, it marks the frame and the pill hidden
+ * before the rest of the frame is parsed, so there's no slide on load.
+ * React then agrees (both elements suppress the hydration warning).
  */
 export function InfoScript({
   storageKey,
@@ -207,7 +196,9 @@ export function InfoScript({
 
 /**
  * A script that runs while the server's HTML is parsed (a full page load)
- * and is an inert text/plain block when React renders it on the client.
+ * and is an inert text/plain block when React renders it on the client, so
+ * React has no script to warn about (Next's "Preventing flash before
+ * hydration" guide).
  */
 export function InlineScript({ html }: { html: string }) {
   return (
@@ -242,11 +233,9 @@ const MOVING_MS = 1000
 
 /**
  * A page's frame with an info column (InfoColumn, anywhere inside) and the
- * pill. `className` lays it out; the frame carries data-info for the CSS,
- * and data-info-moving for a second after each click on the pill: what
- * glides along with the info (the about windows, the camp photos) only
- * transitions then, so a window restored down or a resized screen just
- * moves, at once.
+ * pill. Besides data-info it sets data-info-moving for a second after each
+ * click on the pill: what glides along (the about windows, the camp photos)
+ * only transitions then, so a resize or a restored window moves at once.
  */
 export function InfoSplit({
   storageKey,

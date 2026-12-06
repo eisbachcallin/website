@@ -50,16 +50,16 @@ function FlatLogo({ className }: { className: string }) {
 }
 
 /**
- * First-load intro on a purple screen: the logo as a neon wireframe makes
- * one steady turn and glitches out. On the homepage the poster outlines
- * flash in meanwhile, all at once and glitching, right where the gallery's
- * posters are; the purple is then wiped away from the centre as the posters
- * pop in, and the outlines glitch out. Every other page goes from the logo
- * straight to the wipe.
+ * First-load intro on a purple screen. Act 1: the logo, a neon wireframe,
+ * makes one turn and glitches out. Act 2 (homepage only): the gallery's
+ * poster outlines flash in where the posters are. Act 3: the purple is wiped
+ * away from the centre as the posters pop in, and the outlines glitch out.
+ * Other pages go from the logo straight to the wipe.
+ *
  * It's in every page's HTML but hidden; the inline head script (IntroScript)
- * un-hides it before the first paint, once per browser session, when motion
- * is welcome. The flat CSS logo shows (and spins) until three.js is ready,
- * and stays if WebGL isn't there; acts 2 and 3 are plain 2D canvas.
+ * un-hides it before first paint, once per browser session, when motion is
+ * allowed. The flat CSS logo spins until three.js is ready, and stays without
+ * WebGL; acts 2 and 3 are plain 2D canvas.
  */
 export default function Intro() {
   const overlayRef = useRef<HTMLDivElement>(null)
@@ -74,7 +74,7 @@ export default function Intro() {
 
     const root = document.documentElement
     window.__ecIntro = 2
-    // React's dev-only remount resets <html> attributes; put ours back.
+    // React's dev-only remount resets <html> attributes; set it again.
     root.dataset.intro = 'play'
     overlay.dataset.live = ''
 

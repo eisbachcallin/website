@@ -1,10 +1,10 @@
 import clsx from 'clsx'
 
 /**
- * A word in chunky pixel letters, as one crisp SVG: a circus-poster riff on
- * the select's flyer names, and no font to load (the 404 ships with every
- * page). Each row of pixels takes the next colour of `rows`, under a one-
- * pixel dark outline and a hard drop shadow. Only the letters it needs.
+ * A word in chunky pixel letters as one crisp SVG, so the 404 (which ships
+ * with every page) loads no font. Each pixel row takes the next colour of
+ * `rows`, under a one-pixel dark outline and a hard drop shadow. The font
+ * only has the letters it needs.
  */
 
 /** 7 rows each; '#' is ink. Two-pixel strokes. */
@@ -131,8 +131,11 @@ function cells(text: string) {
 
 const square = (x: number, y: number) => `M${x} ${y}h1v1h-1z`
 
+/** The dark ring round the letters. */
+const OUTLINE = '#12042a'
+
 /** The rainbow, top to bottom: the clown's stripes. */
-export const RAINBOW_ROWS = [
+const RAINBOW_ROWS = [
   '#ff3b47',
   '#ff8c1a',
   '#ffd91a',
@@ -156,14 +159,12 @@ export const TECHNO_ROWS = [
 export default function PixelWord({
   text,
   rows = RAINBOW_ROWS,
-  outline = '#12042a',
   shadow = '#ff3dd2',
   className,
 }: {
   text: string
   /** One colour per pixel row, top to bottom (7). */
   rows?: string[]
-  outline?: string
   shadow?: string
   className?: string
 }) {
@@ -193,7 +194,7 @@ export default function PixelWord({
       className={clsx('block h-auto overflow-visible', className)}
     >
       <path d={edge} fill={shadow} transform='translate(1 1)' />
-      <path d={edge} fill={outline} />
+      <path d={edge} fill={OUTLINE} />
       {fill.map((d, y) => d && <path key={y} d={d} fill={rows[y]} />)}
     </svg>
   )

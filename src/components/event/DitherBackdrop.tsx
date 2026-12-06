@@ -5,18 +5,15 @@ import clsx from 'clsx'
 import { useEffect, useRef, useState } from 'react'
 
 /**
- * The flyer wall's quiet backdrop (slow smoky noise as sparse dither dots in
- * the ink colour) for any page: fixed behind everything, fades in once it
- * draws, follows light/dark, holds still while motion is paused or
- * reduced. Without WebGL 2
- * it simply isn't there. `instant`: no fade-in, for arriving straight from
- * the wall, whose backdrop was just there.
+ * The flyer wall's backdrop (slow noise as sparse dither dots in the ink
+ * colour) for any page: fixed behind everything, fades in once it draws,
+ * follows the theme, holds still while motion is paused or reduced, and is
+ * absent without WebGL 2. `instant` skips the fade-in, for arriving from the
+ * wall, whose backdrop was just there.
  */
 export default function DitherBackdrop({
-  className,
   instant = false,
 }: {
-  className?: string
   instant?: boolean
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -25,7 +22,6 @@ export default function DitherBackdrop({
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
-    // It holds still by itself while motion is paused or reduced.
     const dither = Dither.create({ canvas })
     if (!dither) return
     // The same dots as the wall's, per theme (ditherTone in dither.ts).
@@ -63,10 +59,7 @@ export default function DitherBackdrop({
   return (
     <div
       aria-hidden
-      className={clsx(
-        'pointer-events-none fixed inset-0 -z-10 overflow-hidden',
-        className,
-      )}
+      className='pointer-events-none fixed inset-0 -z-10 overflow-hidden'
     >
       <canvas
         ref={canvasRef}

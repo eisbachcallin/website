@@ -11,8 +11,8 @@ const icon = 'col-start-1 row-start-1 size-[18px]'
  * While the visitor has paused motion (html[data-motion="paused"], set by
  * src/lib/motion.ts and, on load, by the head script), CSS animations and
  * transitions finish instantly. Durations stay just above zero so
- * transitionend/animationend still fire for code that waits on them.
- * (A global rule, so it can't live in the CSS module.)
+ * transitionend/animationend still fire for code that waits on them. A
+ * global rule, so it lives here rather than in the CSS module.
  */
 const PAUSED_CSS = `html[data-motion='paused'],html[data-motion='paused'] *,html[data-motion='paused'] *::before,html[data-motion='paused'] *::after{animation-duration:0.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:0.01ms!important;transition-delay:0s!important;scroll-behavior:auto!important}`
 

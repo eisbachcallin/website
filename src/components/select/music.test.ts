@@ -10,7 +10,6 @@ import {
 } from '../../config/music.ts'
 import { CHARACTER_IDS, SECRET_ID, type BuddyId } from './types.ts'
 
-// The tracks in src/config/music.ts (played by src/lib/audio.ts).
 describe('music registry', () => {
   it('gives every resident and the secret one a track', () => {
     const everyone: BuddyId[] = [...CHARACTER_IDS, SECRET_ID]

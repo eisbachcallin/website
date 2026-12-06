@@ -1,31 +1,24 @@
 import { useSyncExternalStore } from 'react'
 
 /**
- * The visitor's "pause" switch (the button next to the theme icon): stops
- * every animation on the site and keeps it silent. It's remembered across
- * visits. The inline head script (IntroScript) already applies a saved pause
- * before the first paint as html[data-motion="paused"], which also freezes
- * CSS animations and transitions (see MotionToggle.module.css).
+ * The visitor's pause switch (MotionToggle): stops every animation on the
+ * site and silences it, remembered across visits. The head script
+ * (IntroScript) applies a saved pause before the first paint as
+ * html[data-motion="paused"], which also freezes CSS animations and
+ * transitions (MotionToggle.tsx).
  *
  * Anything that animates or makes sound in JS asks this module:
- * - motionAllowed(): false when paused OR the OS asks for reduced motion
- * - soundAllowed(): false when paused (music and blips stay quiet)
+ * - motionAllowed(): false when paused or the OS asks for reduced motion
+ * - soundAllowed(): false when paused
  * - subscribeMotion(cb): called when either changes
  * React components use useMotionPaused() / useMotionAllowed().
  *
- * Loops check it live (no reload): paused, they hold their last frame (or
- * a still pose) and stop asking for frames; played again, they carry on.
- * Layout never depends on it (the wall keeps its size, windows their place).
+ * Loops check it live: paused, they hold their last frame and stop asking
+ * for frames; played again, they carry on. Layout never depends on it.
  *
- * Sound goes through the music engine (src/lib/audio.ts), which does this
- * for everyone: as soon as soundAllowed() turns false it fades everything
- * out and suspends its one AudioContext, so the loops hold their place;
- * pressing play (a gesture, as browsers require) resumes whatever should be
- * playing (the buddy's loop, say), and nothing else starts by itself. The
- * site's mute (audio.ts setMuted) is the sound-only version of the same.
- * Anything that makes sound must use the engine (play() for loops, its
- * effects context for blips like select/sound.ts), never a context or
- * <audio> of its own.
+ * Sound must go through src/lib/audio.ts (play() for loops, its effects
+ * context for blips), never a context or <audio> of its own: the engine
+ * fades out and suspends its AudioContext when soundAllowed() turns false.
  */
 
 const KEY = 'ec-motion'

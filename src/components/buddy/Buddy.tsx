@@ -76,13 +76,11 @@ function clamp(x: number, y: number, size: number, vw?: number, vh?: number) {
 }
 
 /**
- * The resident picked on /about, following the visitor around the site: a
- * small 3D figure idling in a corner, with their own looping music. Drag it
- * anywhere; a click (or Enter) goes back to the residents; the speaker
- * mutes their music (remembered), × sends them home. Mounted once in the
- * root layout, so it stays put (and the music keeps playing) across pages.
- * The secret one (Nobody, picked on a 404 page) goes back to a page that
- * doesn't exist instead.
+ * The picked resident as a small 3D figure that follows the visitor around
+ * the site, with their own music loop. Drag to move; click or Enter goes
+ * back to the residents (Nobody goes back to a 404); the speaker mutes the
+ * music; × dismisses. Mounted once in the root layout, so it persists
+ * across pages.
  */
 export default function Buddy() {
   const buddy = useSyncExternalStore(subscribeBuddy, readBuddy, () => null)
@@ -155,20 +153,17 @@ function BuddyFigure({ buddy }: { buddy: BuddyState }) {
     }
   }, [buddy.id, reduced, pop])
 
-  // Their own loop, while they're here (src/lib/audio.ts: it starts on the
-  // first gesture after a reload, crossfades to the next one picked, fades
-  // out when they're sent home).
+  // Their music loop while they're here (src/lib/audio.ts handles the
+  // unlock, crossfades and fade-out).
   useEffect(() => {
     if (failed) return
     setBuddyMusic(buddy.id)
     return () => setBuddyMusic(null)
   }, [buddy.id, failed])
 
-  // A smaller window shows the buddy pulled back on screen, but only in
-  // this window: the saved spot is shared by every open tab (localStorage),
-  // so a narrow tab (a phone-sized DevTools view, say) must never write its
-  // squeezed position back for all the others. Only a drag or the arrow
-  // keys move it for real.
+  // A smaller window pulls the buddy back on screen in this window only: the
+  // saved spot is shared by every tab, so a narrow tab must never save its
+  // squeezed position. Only a drag or the arrow keys save a move.
   const vw = useSyncExternalStore(subscribeResize, viewportWidth, () => 0)
   const vh = useSyncExternalStore(subscribeResize, viewportHeight, () => 0)
 
@@ -272,10 +267,9 @@ function BuddyFigure({ buddy }: { buddy: BuddyState }) {
   const secret = isSecret(buddy.id)
 
   const placed = buddy.x !== undefined && buddy.y !== undefined
-  // Where it shows in this window: the saved spot, kept on screen. (Its
-  // size follows buddy.module.css: 198px from 768px wide, 144px below. Ask
-  // the same media query: vw leaves out a classic scrollbar, the query
-  // doesn't, so at 768–785px vw alone would undersize it and push it off.)
+  // The saved spot, kept on screen. The size matches buddy.module.css (198px
+  // from 768px wide, else 144px); use the same media query, because vw
+  // excludes a classic scrollbar and would undersize it at 768–785px.
   const shown = !placed
     ? null
     : vw > 0
@@ -287,8 +281,8 @@ function BuddyFigure({ buddy }: { buddy: BuddyState }) {
           vh,
         )
       : { x: buddy.x!, y: buddy.y! }
-  // Which half of the screen it's in, so the tooltip hangs inwards. The
-  // default spot is the bottom-right corner. (It's 144–198px wide.)
+  // Which half of the screen it's in, so the tooltip hangs inwards (86px is
+  // about half its width). The default spot is bottom right.
   const side =
     shown && typeof window !== 'undefined'
       ? shown.x + 86 < window.innerWidth / 2

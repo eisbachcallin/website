@@ -37,26 +37,13 @@ import {
 } from './humanoid'
 
 /**
- * Nobody, the secret one ("nobody's home"): not a resident, so never in
- * the ring. He lives on the 404 page, and pressing Select there makes him
- * the visitor's buddy. A classic rainbow circus clown: a baggy one-piece
- * suit, pale yellow with confetti polka dots, half of it rainbow stripes
- * (a striped placket down the front, his right leg and his left sleeve),
- * ruffles at the neck, wrists and ankles, three pom-poms (cyan, purple,
- * green), white gloves and big red shoes. White face paint, a round red
- * nose, a big red smile, blue arches over the eyes and rosy cheeks, under a
- * huge rainbow afro.
+ * Nobody, the secret 404 clown: a rainbow circus clown in a polka-dot and
+ * striped suit under a rainbow afro, riding a skateboard goofy (right foot
+ * forward). Idle, he leans forward and back as the board carves; selected,
+ * he kickflips. Reduced motion holds the stance.
  *
- * He rides a skateboard (goofy: his right foot forward, the nose to his
- * right), standing tall with soft knees, and leans forward and back with
- * the board rolling a little under him, carving gently toe to heel. Select
- * him and he kickflips: a crouch, the pop (the tail snaps down), the board
- * flips one full turn under him while he tucks with his arms out and
- * watches it, he catches it, lands with a squash and rolls back to his
- * stance, beaming. Reduced motion holds the stance, still.
- *
- * Patterns are two tiny textures (NearestFilter, like the PS1): a 32px
- * polka-dot tile and an 8px rainbow of stripes.
+ * The patterns are two tiny NearestFilter textures: a 32px polka-dot tile
+ * and an 8px rainbow of stripes.
  */
 
 const SUIT = 0xfbf08f
@@ -106,7 +93,7 @@ const STANCE = 0.2
 /** The nose is to his right (-x): goofy. Leaning "forward" goes that way. */
 const NOSE_X = -1
 
-/** One idle lean, forward and back. (The carve takes twice as long.) */
+/** One idle lean forward and back, in seconds; the carve takes twice as long. */
 const LEAN_S = 3.2
 const KICKFLIP_S = 1.4
 
@@ -274,8 +261,8 @@ function skateboard(vmat: Material, metal: Material) {
   for (const x of [-TRUCK_X, TRUCK_X]) {
     const plate = new BoxGeometry(0.075, 0.012, 0.056)
     plate.translate(x, bottom - 0.006, 0)
+    // From just above the axle up to the baseplate.
     const hanger = new BoxGeometry(0.034, axleY - bottom + 0.012, 0.15)
-    // (From just above the axle up to the baseplate.)
     hanger.translate(x, (axleY + bottom) / 2 - 0.002, 0)
     const axle = new CylinderGeometry(0.0055, 0.0055, 0.2, 5, 1, true)
     axle.rotateX(Math.PI / 2)
@@ -354,7 +341,8 @@ const nobody: CharacterFactory = ({ reducedMotion }) => {
   root.add(ride)
   ride.add(rider)
 
-  // The suit's two patterns. (Open sleeves and ruffles: insides show.)
+  // The suit's two patterns, double-sided because the open sleeves and
+  // ruffles show their insides.
   const dotsTex = dotsTexture()
   const stripesTex = texture(RAINBOW.length, 1, (x) => RAINBOW[x])
   const dots = ps1Material({ map: dotsTex, doubleSided: true })
@@ -369,7 +357,7 @@ const nobody: CharacterFactory = ({ reducedMotion }) => {
   const striped = (geo: BufferGeometry, around: number) =>
     tile(geo, Math.max(1, Math.round(around / STRIPES)), 1)
 
-  // ── The suit: chest, a baggy middle and the hips, all polka dots ──
+  // The suit: chest, a baggy middle and the hips, all polka dots.
   const ch = d.chestHeight
   const bh = d.bellyHeight
   const ring = (w: number, dd: number) => (Math.PI * (w + dd)) / 2
@@ -582,10 +570,10 @@ const nobody: CharacterFactory = ({ reducedMotion }) => {
   inner.position.y = 0.022
   collar.add(outer, inner)
 
-  // ── The head: white face paint under a huge rainbow afro ──
+  // The head: white face paint under a rainbow afro.
   const head = h.headMesh
   const hh = d.headHeight
-  // (Lit warm and a little glowing, so the white stays white on purple.)
+  // A little emissive, so the white stays white under purple light.
   head.material = ps1Material({ color: FACE, emissive: 0x3c3836 })
   const wig = new Group()
   h.head.add(wig)
@@ -627,8 +615,8 @@ const nobody: CharacterFactory = ({ reducedMotion }) => {
     wig.add(puff)
   }
 
-  // The face: decals wrapped onto the head, a round red nose. (The whites
-  // glow a little, so eyes and teeth stay bright in the shade.)
+  // The face: decals wrapped onto the head, and a round red nose. The
+  // whites glow a little, so eyes and teeth stay bright in the shade.
   const bright = ps1Material({ color: TEETH, emissive: 0x404040 })
   const decal = (
     geo: BufferGeometry,
@@ -675,8 +663,8 @@ const nobody: CharacterFactory = ({ reducedMotion }) => {
     cheek.scale(1.1, 0.85, 1)
     decal(cheek, s * 0.098, hh * 0.45, CHEEK, 0.01)
   }
-  // Big dark eyes with a shine (or squeezed shut, happily), blue arches
-  // painted high over them.
+  // Big dark eyes with a shine, a squeezed-shut pair for blinks, and blue
+  // arches painted high over them.
   const open = new Group()
   const shut = new Group()
   h.head.add(open, shut)
@@ -712,15 +700,14 @@ const nobody: CharacterFactory = ({ reducedMotion }) => {
   nose.position.set(0, hh * 0.42, surfaceZ(head, 0, hh * 0.42, 0.15) + 0.028)
   h.head.add(nose)
 
-  // ── The skateboard ──
   const { board, wheels } = skateboard(h.vmat(), mat(METAL))
   board.position.y = BOARD_CY
   // Pitch (the pop) after the flip about its own length.
   board.rotation.order = 'ZYX'
   ride.add(board)
 
-  // Room above his afro for the kickflip: framing counts it (the buddy's
-  // stage leaves headroom for `noSilhouette` parts), it's never drawn.
+  // An invisible marker above the afro: the buddy's framing includes some
+  // `noSilhouette` headroom, and this keeps room for the kickflip.
   const unseen = ps1Material()
   unseen.visible = false
   const room = new Mesh(new PlaneGeometry(0.02, 0.02), unseen)
@@ -748,7 +735,7 @@ const nobody: CharacterFactory = ({ reducedMotion }) => {
   /** Feet apart over the bolts, soles flat on the deck. */
   const stance = (shift: number) => {
     for (const [s, l] of legs) {
-      // (The hips shift `shift` sideways; the feet stay put.)
+      // The hips shift sideways by `shift`; the feet stay put.
       const z = s * SPREAD - shift / legLen
       l.hip.rotation.z += z
       l.ankle.rotation.z -= z
@@ -777,7 +764,7 @@ const nobody: CharacterFactory = ({ reducedMotion }) => {
       a.wrist.rotation.z = s * 0.1
     }
     h.spine.rotation.x = 0.05
-    // Looking where he's going (and so, turned a little, at you).
+    // Looking where he's going, which also turns him a little towards you.
     h.head.rotation.y = NOSE_X * 0.2
     h.head.rotation.x = -0.04
   }
@@ -815,7 +802,7 @@ const nobody: CharacterFactory = ({ reducedMotion }) => {
             ])
       const idle = 1 - env
 
-      // ── Idle: leaning forward and back, the board rolling under him ──
+      // Idle: leaning forward and back, the board rolling under him.
       const lean = Math.sin((TAU * t) / LEAN_S) * idle
       const carve = Math.sin((TAU * t) / (LEAN_S * 2)) * idle
       // Knees give a little at either end of the lean.
@@ -834,7 +821,7 @@ const nobody: CharacterFactory = ({ reducedMotion }) => {
       }
       board.rotation.x = 0.035 * carve
       rider.rotation.x = 0.035 * carve
-      // A blink now and then, so he never stares.
+      // A blink now and then.
       if (idle > 0.5 && t % 4.3 > 4.14) {
         open.visible = false
         shut.visible = true
@@ -846,8 +833,8 @@ const nobody: CharacterFactory = ({ reducedMotion }) => {
       let flip = 0
       let pitch = 0
       if (p >= 0) {
-        // ── Selected: the kickflip ──
-        // Crouch, pop and extend; tuck in the air; absorb the landing.
+        // The kickflip: crouch, pop and extend; tuck in the air; absorb the
+        // landing.
         knees += keys(p, [
           [0, 0],
           [0.13, 0.42],

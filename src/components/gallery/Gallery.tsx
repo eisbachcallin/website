@@ -33,8 +33,6 @@ import {
   useGalleryView,
 } from './viewStore'
 
-const STORAGE_KEY = GALLERY_STORAGE_KEY
-
 interface Saved {
   seed: number
   signature: string
@@ -46,11 +44,7 @@ interface Props {
   featured: number
 }
 
-/**
- * Floating signposts for the non-flyer tiles: the about desktop's program
- * icons (select/desktop/icons.tsx), named in plain words the way Windows
- * named its own (My Computer, Recycle Bin), so they say where they go.
- */
+/** Floating signposts for the non-flyer tiles, using the about desktop's icons. */
 const MARKERS: Record<SpecialKind, { icon: IconName; label: string }> = {
   about: { icon: 'residents', label: 'About us' },
   camp: { icon: 'camp', label: 'Camp' },
@@ -58,11 +52,10 @@ const MARKERS: Record<SpecialKind, { icon: IconName; label: string }> = {
 }
 
 /**
- * The About tile's music (see tileMusic in the component): how loud it
- * sounds by how far the tile is from the middle of the wall, in cells
- * (poster + gap): math.ts proximityLoudness(cells, TILE_FLOOR, TILE_RANGE,
+ * The About tile's music by the tile's distance from the middle of the wall,
+ * in cells (poster + gap): proximityLoudness(cells, TILE_FLOOR, TILE_RANGE,
  * TILE_SHAPE), then loudnessToGain (10 dB per halving) for the channel's
- * volume, under the engine's 50 % ceiling:
+ * volume, under the audio engine's 50 % ceiling:
  *
  *   cells        sounds   volume   of full scale
  *   0 (centre)   100 %    1.00      0 dB   0.50
@@ -72,25 +65,23 @@ const MARKERS: Record<SpecialKind, { icon: IconName; label: string }> = {
  *   2.5          33 %     0.16    −16 dB   0.08
  *   3 and out    25 %     0.10    −20 dB   0.05 (off screen too)
  *
- * So it's never gone while the wall is a grid: a quiet tenth of the
- * volume far away (audible, as asked, where a tenth of the loudness,
- * −33 dB, was all but silent on laptop speakers), all of it in the middle.
- * The wall starts with the tile 1.8 cells out (engine.ts SPECIAL_CELLS).
+ * The floor is a tenth of the volume, not of the loudness (−33 dB), which
+ * is all but silent on laptop speakers. The wall starts with the tile 1.8
+ * cells out (engine.ts SPECIAL_CELLS).
  */
 const TILE_FLOOR = 0.25
 const TILE_RANGE = 3
 const TILE_SHAPE = 1.25
-/** Loudness steps (a 200th): finer than anyone hears, and no call per sub-pixel. */
+/** Loudness is rounded to 1/200 so sub-pixel moves don't call the audio engine. */
 const TILE_STEPS = 200
 
 /**
- * Who the About tile shows, picked at random once per visit and kept while
- * the wall comes and goes: back on it, they're still in front (and their
- * music plays even before the tile has been on screen).
+ * Who the About tile shows: picked once per visit and kept across remounts,
+ * so their music can play before the tile has been on screen.
  */
 let tileFront: CharacterId | null = null
 
-/** Their hop, out of step with each other (seconds into it). */
+/** Animation offsets (s) so the markers don't hop in step. */
 const HOP_DELAY: Record<SpecialKind, number> = {
   about: 0,
   camp: -1.6,
@@ -100,7 +91,7 @@ const HOP_DELAY: Record<SpecialKind, number> = {
 function readSaved(signature: string): Saved | null {
   try {
     const saved = JSON.parse(
-      sessionStorage.getItem(STORAGE_KEY) ?? 'null',
+      sessionStorage.getItem(GALLERY_STORAGE_KEY) ?? 'null',
     ) as Saved | null
     return saved?.signature === signature ? saved : null
   } catch {
@@ -138,7 +129,7 @@ function readColors() {
   return { bg: rgb('paper'), ink: rgb('ink') }
 }
 
-export function formatDate(iso: string) {
+function formatDate(iso: string) {
   const [y, m, d] = iso.slice(0, 10).split('-')
   return `${d}.${m}.${y}`
 }
@@ -159,7 +150,7 @@ export default function Gallery({ items, featured }: Props) {
   const engineRef = useRef<GalleryEngine | null>(null)
   const markerRefs = useRef(new Map<number, HTMLButtonElement>())
   const controlsRef = useRef<HTMLDivElement>(null)
-  /** The About tile's little select, once it runs. */
+  /** The About tile's live character select, once loaded. */
   const aboutRef = useRef<AboutLive | null>(null)
 
   // This component only ever renders in the browser (loaded with ssr: false),
@@ -169,9 +160,9 @@ export default function Gallery({ items, featured }: Props) {
       `${items.length}:${items[0]?.slug}:${items[featured]?.slug}:${items.at(-1)?.slug}`,
   )
   const [saved] = useState(() => readSaved(signature))
-  // Back/forward returns to the wall exactly as the visitor left it (same
-  // shuffle, same spot); any other visit, a refresh included, deals a fresh
-  // shuffle around the newest flyer.
+  // Back/forward returns to the wall exactly as it was left (same shuffle,
+  // same spot); any other visit, a refresh included, deals a fresh shuffle
+  // starting on the newest flyer.
   const [returning] = useState(returningToWall)
   const [seed] = useState(() =>
     returning && saved ? saved.seed : Math.floor(Math.random() * 2 ** 31),
@@ -189,15 +180,12 @@ export default function Gallery({ items, featured }: Props) {
   const [focusRect, setFocusRect] = useState<Rect | null>(null)
   const [indexFocused, setIndexFocused] = useState(false)
 
-  // Latest values for the long-lived engine callbacks. The engine outlives
-  // re-renders (e.g. tapping the logo while already home refetches the page
-  // and hands us new prop objects), so it reads these instead of capturing them.
+  // The engine outlives re-renders (a logo tap at home refetches the page with
+  // new props), so its callbacks read the latest values from here.
   const live = useRef({ items, router, mode, indexFocused })
   useEffect(() => {
     live.current = { items, router, mode, indexFocused }
   })
-  // Back/forward returns to where the visitor was; any other visit starts on
-  // the newest flyer, so nobody has to go looking for it.
   const [restore] = useState(() =>
     returning ? (saved?.snapshot ?? null) : null,
   )
@@ -210,21 +198,19 @@ export default function Gallery({ items, featured }: Props) {
     const anchor = document.getElementById('gallery-anchor')
     if (!webgl || !stage || !canvas || !ditherCanvas || !anchor) return
     const all = live.current.items
-    // The OS setting when the wall was made: a flatter ball (engine.ts), and
-    // the About tile's characters hold a still pose. Pausing motion (and the
-    // OS setting changing later) is followed live by each part on its own
-    // (src/lib/motion.ts).
+    // Read once for the ball's shape and the About tile's pose; later changes
+    // and the pause button are followed live (src/lib/motion.ts).
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
 
-    // The About tile is a tiny character select (see aboutLive.ts), loaded
-    // the first time the tile is on screen; until its first frame it shows
-    // a "Now loading…" window, and if it can't run, the old painted tile.
+    // The About tile is a live character select (aboutLive.ts), loaded the
+    // first time the tile is on screen. It shows a loading window until its
+    // first frame, and the painted tile if it fails.
     const aboutItem = all.findIndex((i) => i.kind === 'about')
     let about: AboutLive | null = null
     let aboutState: 'idle' | 'loading' | 'live' | 'failed' = 'idle'
     let aboutShown = false
     let aboutHovered = false
-    /** Who the tile shows (or will, once it runs): whose music it plays. */
+    /** Who the tile shows, and so whose music plays. */
     tileFront ??=
       CHARACTER_IDS[Math.floor(Math.random() * CHARACTER_IDS.length)]
     let aboutFront: CharacterId = tileFront
@@ -245,8 +231,7 @@ export default function Gallery({ items, featured }: Props) {
         mode: live.current.mode,
         restore: lastSnapshot.current,
         reducedMotion,
-        // While the first-visit logo intro covers the page, keep the posters
-        // back; they pop in as the purple irises out.
+        // Posters stay back under the first-visit intro and pop in as it irises out.
         holdIntro: document.documentElement.dataset.intro === 'play',
         colors: readColors(),
         callbacks: {
@@ -275,11 +260,11 @@ export default function Gallery({ items, featured }: Props) {
               window.open(href, '_blank', 'noopener')
               return
             }
-            // The event page flies the flyer in from where it was on the wall
-            // (with the image the wall already has, so it's in the cache).
+            // The event page flies the flyer in from its spot on the wall, with
+            // the image the wall already has cached.
             if (it.kind === 'event' && it.href.startsWith('/') && rect && src)
               launchFlight({ slug: it.slug, src, rect, at: performance.now() })
-            // Meanwhile the rest of the wall fades, leaving the one opened.
+            // The rest of the wall fades, leaving the opened flyer.
             if (href.startsWith('/')) engine.depart()
             live.current.router.push(href)
           },
@@ -316,15 +301,10 @@ export default function Gallery({ items, featured }: Props) {
 
     // The logo intro flashes the posters' outlines in where they will pop
     // in, and its wipe follows their pop-in.
-    const host = window as Window & {
-      __ecGallery?: unknown
-      __tileMusic?: unknown
-    }
-    const api = {
-      quads: () => engine.quads(),
+    const api: NonNullable<Window['__ecGallery']> = {
       guides: () => engine.guides(),
     }
-    host.__ecGallery = api
+    window.__ecGallery = api
     window.dispatchEvent(new Event('ec-gallery-ready'))
 
     // The about/camp/teaser tiles are painted in the page's fonts and colours.
@@ -399,21 +379,11 @@ export default function Gallery({ items, featured }: Props) {
           })
         : null
 
-    // The About tile's music (src/lib/audio.ts, the 'tile' channel): the
-    // loop of whoever it shows, louder the nearer the tile is to the middle
-    // of the wall (the curve and its table: TILE_FLOOR above), and never
-    // quite gone while the wall is a grid: a quiet floor from 3 cells out
-    // and off screen, so it's there to be found. It crossfades when the
-    // next resident (with another track) turns to the front, and keeps
-    // going (the last one's) if the live tile fails. Nothing in the date
-    // row or during the first-visit intro; it fades out when the wall is
-    // left. The engine reports the distance from its frame loop only while
-    // the wall moves (nothing runs at rest), and the audio engine does the
-    // rest: waits for the visitor's first gesture (a drag counts), follows
-    // the mute and the pause, never goes above 50 %, keeps playing in a
-    // background tab like the buddy's loop, and keeps the tile quiet while
-    // a buddy plays theirs.
-    let tileLoudness = 0
+    // The About tile's music on the 'tile' channel: the front resident's loop,
+    // louder nearer the middle (see TILE_FLOOR). Silent in the date row, during
+    // the intro and once the wall is left. The engine reports the distance only
+    // while the wall moves; src/lib/audio.ts handles the first gesture, mute,
+    // pause and staying quiet while a buddy plays.
     let tileTrack: TrackId | null = null
     let tileVolume = 0
     const tileMusic = () => {
@@ -422,8 +392,8 @@ export default function Gallery({ items, featured }: Props) {
       const level = quiet
         ? 0
         : proximityLoudness(aboutCells, TILE_FLOOR, TILE_RANGE, TILE_SHAPE)
-      tileLoudness = Math.round(level * TILE_STEPS) / TILE_STEPS
-      const volume = loudnessToGain(tileLoudness)
+      const loudness = Math.round(level * TILE_STEPS) / TILE_STEPS
+      const volume = loudnessToGain(loudness)
       const track = volume > 0 ? trackFor(aboutFront) : null
       if (track === tileTrack && (!track || volume === tileVolume)) return
       // Coming in from silence: the channel takes the new volume at once
@@ -440,20 +410,6 @@ export default function Gallery({ items, featured }: Props) {
             tileMusic()
           })
         : null
-    const tileHook =
-      process.env.NODE_ENV === 'production'
-        ? undefined
-        : {
-            /** Development: the About tile's music, for tests. */
-            state: () => ({
-              cells: aboutCells,
-              front: aboutFront,
-              loudness: tileLoudness,
-              track: tileTrack,
-              volume: tileVolume,
-            }),
-          }
-    if (tileHook) host.__tileMusic = tileHook
 
     const markers: Marker[] = []
     markerRefs.current.forEach((el, item) => markers.push({ item, el }))
@@ -463,7 +419,7 @@ export default function Gallery({ items, featured }: Props) {
       lastSnapshot.current = engine.snapshot()
       try {
         const data: Saved = { seed, signature, snapshot: lastSnapshot.current }
-        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(data))
+        sessionStorage.setItem(GALLERY_STORAGE_KEY, JSON.stringify(data))
       } catch {}
     }
     window.addEventListener('pagehide', save)
@@ -511,7 +467,6 @@ export default function Gallery({ items, featured }: Props) {
       stopWatching?.()
       stopDistance?.()
       tileMusic()
-      if (host.__tileMusic === tileHook) delete host.__tileMusic
       about?.dispose()
       about = null
       aboutRef.current = null
@@ -519,7 +474,7 @@ export default function Gallery({ items, featured }: Props) {
       themeObserver.disconnect()
       index?.removeEventListener('focusin', onIndexFocus)
       index?.removeEventListener('focusout', onIndexBlur)
-      if (host.__ecGallery === api) delete host.__ecGallery
+      if (window.__ecGallery === api) delete window.__ecGallery
       engine.destroy()
       engineRef.current = null
       dither?.destroy()

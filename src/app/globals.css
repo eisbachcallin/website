@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ───────────── Theme tokens (RGB channels, see tailwind.config.js) ───────────── */
+/* Theme tokens: RGB channels, see tailwind.config.js. */
 
 @layer base {
   :root,
@@ -13,7 +13,6 @@
     --c-muted: 96 96 106;
     --c-accent: 41 82 255; /* electric blue */
     --c-on-accent: 255 255 255;
-    --c-frame: 14 165 233; /* sky: the admin pages' borders (border-default, stroke-default); no image has a frame */
     color-scheme: light;
   }
 
@@ -24,7 +23,6 @@
     --c-muted: 160 160 172;
     --c-accent: 200 90 255; /* ultraviolet */
     --c-on-accent: 11 11 14;
-    --c-frame: 217 70 239; /* fuchsia */
     color-scheme: dark;
   }
 
@@ -53,7 +51,7 @@
   }
 }
 
-/* ───────────── Home: full-screen poster gallery ───────────── */
+/* Home: the full-screen poster gallery. */
 
 @layer components {
   .gallery-stage {
@@ -285,14 +283,13 @@ body:has(.gallery-stage) footer {
   display: none;
 }
 
-/* ───────────── Intro: first-load 3D logo (src/components/intro) ───────────── */
-/* Hidden unless the head script set html[data-intro]: JS on, first visit this
-   session, motion welcome. 'play' while the logo spins (and, on the
-   homepage, the poster outlines flash in; scroll locked), 'leave' while the
-   purple is wiped away.
-   Sizes come from inline vars set in Intro.tsx; so do --intro-bg (the CSS
-   purple's opacity, 0 once the wipe's canvas has taken over) and
-   --intro-split (the logo's RGB split as it glitches out). */
+/* Intro: the first-load 3D logo (src/components/intro). Hidden unless the
+   head script set html[data-intro] (first visit this session, motion
+   allowed): 'play' while the logo spins (on the homepage the poster
+   outlines flash in; scroll locked), 'leave' while the purple is wiped
+   away. Intro.tsx sets the sizes as inline vars, plus --intro-bg (the CSS
+   purple's opacity, 0 once the wipe's canvas takes over) and --intro-split
+   (the logo's RGB split as it glitches out). */
 
 .intro {
   display: none;
@@ -417,15 +414,13 @@ html[data-intro='leave'] .intro {
   opacity: 0.35;
 }
 
-/* ───────────── 404: Nobody, the secret clown (src/components/notfound) ───────────── */
-/* Here, not in a CSS module: the root not-found ships with every page, and
-   its module's stylesheet was preloaded (and left unused) on all of them.
-   For the same reason the window copies the about desktop's Win98 chrome
-   (select/desktop/win98.module.css) and the select inside it the resident
-   select's PS1 look (select/select.module.css) instead of importing them.
-   Fixed colours, the same in light and dark mode: it's a period piece. */
-
-/* ── The window ── */
+/* 404: Nobody, the secret clown (src/components/notfound). Global, not a
+   CSS module: the root not-found ships with every page, and a module's
+   stylesheet would be preloaded, unused, on all of them. For the same
+   reason the window copies the about desktop's Win98 chrome
+   (select/desktop/win98.module.css) and the select's PS1 look
+   (select/select.module.css) instead of importing them. Fixed colours in
+   both themes: it's a period piece. */
 
 .nobody-window {
   --w-face: #c0c0c0;
@@ -473,7 +468,7 @@ html[data-intro='leave'] .intro {
 .nobody-title {
   flex: 1;
   min-width: 0;
-  /* (For the ellipsis.) Tall enough for the descenders. */
+  /* Overflow for the ellipsis; the line height leaves room for descenders. */
   overflow: hidden;
   font-size: 15px;
   font-weight: 400;
@@ -571,7 +566,7 @@ html[data-intro='leave'] .intro {
     inset -1px -1px var(--w-hi);
 }
 
-/* ── The select: the scene, then his card (beside it when there's room) ── */
+/* The select: the scene, then his card (beside it when there's room). */
 
 .nobody-panes {
   display: flex;
@@ -660,9 +655,8 @@ html[data-intro='leave'] .intro {
   background: linear-gradient(180deg, #230a55 0%, #12042a 100%);
 }
 
-/* ── Type: the select's, in the site's mono (no extra font here) ── */
-
-/* Labels: cyan with a violet drop. */
+/* Type: the select's, in the site's mono (no extra font here). Labels:
+   cyan with a violet drop. */
 .nobody-tech {
   font-family: var(--font-mono), ui-monospace, monospace;
   font-size: 11px;
@@ -813,8 +807,8 @@ html[data-intro='leave'] .intro {
   outline-offset: 3px;
 }
 
-/* "NOBODY / SELECTED!": pops in over the stage, holds, fades. No flash.
-   (The select's banner, select.module.css.) */
+/* "NOBODY / SELECTED!": pops in over the stage, holds, fades, like the
+   select's banner (select.module.css) without the flash. */
 .nobody-banner {
   animation: nobody-banner 2s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }

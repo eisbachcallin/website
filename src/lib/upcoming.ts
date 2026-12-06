@@ -1,5 +1,5 @@
 /** An event counts as upcoming until two days after its date. */
-export const UPCOMING_GRACE_DAYS = 2
+const UPCOMING_GRACE_DAYS = 2
 
 /** Pure date logic (no file system), so it can also run in the browser. */
 export function isUpcoming(event: { date: string }, now: Date): boolean {

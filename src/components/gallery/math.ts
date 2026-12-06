@@ -1,7 +1,7 @@
 /**
  * Pure math for the poster gallery: the ball the wall is wrapped round, the
- * wrap-around (torus) grid, snapping and rubber-banding. No DOM, no WebGL —
- * unit tested.
+ * wrap-around (torus) grid, snapping and rubber-banding. No DOM or WebGL, so
+ * it can be unit tested.
  *
  * Coordinate spaces (all in CSS pixels, y points down):
  * - world: an unbounded plane the posters live on.
@@ -21,9 +21,9 @@ export const clamp = (v: number, lo: number, hi: number) =>
  * globe). A view point at distance d from the lens centre lands at the angle
  * θ = d / R round the ball and shows at the screen offset ρ = s·R·sin θ, in
  * the same direction. So the centre is magnified by s, things foreshorten
- * towards the rim (θ = π/2, a circle of radius s·R on screen) — along the
- * way to it (cos θ) and, less, across it (sin θ / θ) — and whatever lies
- * further out is round the back, out of sight. R is a fixed number of
+ * towards the rim (θ = π/2, a circle of radius s·R on screen), by cos θ
+ * radially and sin θ / θ tangentially, and whatever lies further out is
+ * round the back, out of sight. R is a fixed number of
  * posters, so the curvature is the same on every screen, and the grid and
  * the date row are wrapped round the same ball.
  */
@@ -184,7 +184,7 @@ export function lensBounds(
  * A staggered ("brick") lattice that wraps like a torus.
  * Cell (c, r) sits at (c·cw + r·shear, r·ch) and shows item (c + stride·r) mod n.
  * Shifting by (n, 0) or (−stride, +1) lands on the same item, so walking far
- * enough in any direction brings you back — with no seams, for any n.
+ * enough in any direction brings you back, with no seams, for any n.
  */
 export interface Lattice {
   n: number
@@ -304,11 +304,7 @@ export function shortestPeriod(
 /* ──────────────────────── Motion helpers ──────────────────────── */
 
 /** iOS-style rubber band: resistance grows the further you pull. */
-export function rubberBand(
-  overshoot: number,
-  dimension: number,
-  c = 0.55,
-): number {
+function rubberBand(overshoot: number, dimension: number, c = 0.55): number {
   const sign = Math.sign(overshoot)
   const o = Math.abs(overshoot)
   return sign * (1 - 1 / ((o * c) / dimension + 1)) * dimension
@@ -346,15 +342,11 @@ export function rubberUnclamp(
 /* ───────────────────────────── Sound ──────────────────────────── */
 
 /**
- * A sound that comes from a poster (the About tile's music): how loud it
- * sounds, 0–1, at `cells` from the middle of the wall. All of it right in
- * the middle, then a gentle, smooth falloff,
+ * Perceived loudness (0–1) of a sound on a poster `cells` from the middle of
+ * the wall: 1 in the middle, then a smooth falloff,
  *   floor + (1 − floor) · (1 − d / range)^shape,
- * that meets `floor` at `range` cells, without a step, and stays there
- * however far out. Not a number or Infinity (the poster isn't on the wall
- * at all): 0.
- *
- * This is perceived loudness, not signal: see loudnessToGain.
+ * that meets `floor` at `range` cells and stays there. Non-finite `cells`
+ * (the poster isn't on the wall) gives 0. See loudnessToGain for the signal.
  */
 export function proximityLoudness(
   cells: number,
@@ -382,10 +374,10 @@ export function loudnessToGain(loudness: number): number {
 const SONE_EXPONENT = Math.log2(10) / 2
 
 /**
- * How far the nearest copy of the poster in grid slot `slot` is from a
- * world point (the camera, say), in cells: across in cell widths, down in
- * rows (the centre poster's neighbours are 1 and 1.12 away). Works off
- * screen too, and allocates nothing: fine to call every frame.
+ * Distance in cells from a world point to the nearest copy of the poster in
+ * grid slot `slot`: across in cell widths, down in rows (the centre poster's
+ * neighbours are 1 and 1.12 away). Works off screen and allocates nothing, so
+ * it is cheap enough for every frame.
  */
 export function copyDistance(
   slot: number,
@@ -456,7 +448,7 @@ export class VelocityTracker {
 /* ─────────────────────────── Randomness ────────────────────────── */
 
 /** Small seeded PRNG so a visitor keeps the same shuffle within a session. */
-export function mulberry32(seed: number) {
+function mulberry32(seed: number) {
   let a = seed >>> 0
   return () => {
     a = (a + 0x6d2b79f5) >>> 0
@@ -467,7 +459,7 @@ export function mulberry32(seed: number) {
   }
 }
 
-export function shuffle<T>(arr: readonly T[], rand: () => number): T[] {
+function shuffle<T>(arr: readonly T[], rand: () => number): T[] {
   const out = arr.slice()
   for (let i = out.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1))

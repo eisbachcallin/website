@@ -19,7 +19,7 @@ const STATUS = { x: 8, y: 842, w: 624, h: 51 } as const
 const TITLE = { x: 8, y: 8, w: 624, h: 50 } as const
 
 /** The window chrome's type: the system's Tahoma (Verdana where it's missing). */
-export const CHROME_FONT = 'Tahoma, Verdana, "Segoe UI", Geneva, sans-serif'
+const CHROME_FONT = 'Tahoma, Verdana, "Segoe UI", Geneva, sans-serif'
 
 const FACE = '#c0c0c0'
 const HI = '#ffffff'

@@ -1,17 +1,14 @@
 /*
- * The about page as a little desktop. Phones (and portrait tablets): one
- * scrolling column, the select window (full width) over a row of desktop
- * icons, which show once it's rolled up or closed, the Urgent window
- * overlapping its corner, the text below. On a split screen (InfoPanel.tsx
- * SPLIT): one screen, no page scroll, the text on the right like an event
- * page's info column, the desktop icons top left in a strip down the left
- * edge (the buddy stands under them, buddy.module.css), the windows in
- * between, draggable anywhere. "Hide info" slides the text out to the
- * right; the select widens into the room and the windows that haven't been
- * dragged glide to the middle of the screen.
+ * The about page as a desktop. Phones and portrait tablets: one scrolling
+ * column, the full-width select over the icons, the Urgent window
+ * overlapping its corner, the text below. Split screen (InfoPanel.tsx
+ * SPLIT): no page scroll, the text on the right like an event page's info
+ * column, the icons in a strip down the left edge, the draggable windows in
+ * between. "Hide info" widens the select and glides undragged windows to
+ * the middle.
  *
- * Windows sit where CSS puts them until they're dragged; then Win98Window
- * sets --x / --y.
+ * Windows sit where CSS puts them until dragged; then Win98Window sets
+ * --x / --y.
  */
 
 .about {
@@ -229,11 +226,9 @@
     );
   }
 
-  /* One screen, the title at full size: the photo takes what height the
-     column has left, 2:1 at most (1440×900 up), flatter on short laptops,
-     never under a 72px strip; the text around it stays put, and the lot is
-     centred once the photo is 2:1. Shorter still: the column scrolls, the
-     photo at 72px. */
+  /* The photo takes the height the column has left: 2:1 at most (from
+     1440×900), flatter on short laptops, never under 72px, at which point
+     the column scrolls. Centred once the photo reaches 2:1. */
   .textInner {
     display: flex;
     flex: 1 0 auto;
@@ -268,7 +263,7 @@
   }
 }
 
-/* ───────────── The Urgent window ───────────── */
+/* The Urgent window */
 
 /* A transparency checkerboard, light grey and white. */
 .checker {
@@ -309,7 +304,7 @@
   background: #ffc6e6;
 }
 
-/* Bubbly, glossy pink, blinking like it's 1998. */
+/* Bubbly glossy pink, blinking like on the flyer. */
 .raveText {
   display: block;
   font-family: var(--font-bubbly), 'Comic Sans MS', cursive;
@@ -335,7 +330,7 @@
   animation: blink 1s steps(1, end) infinite;
 }
 
-/* The pause button (next to the theme icon) stops it, on. */
+/* Paused motion holds it on. */
 :global(html[data-motion='paused']) .raveText {
   animation: none;
 }

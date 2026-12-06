@@ -1,22 +1,16 @@
 import type { BuddyId } from '@/components/select/types'
 
 /**
- * The site's soundtracks: short loops in public/audio, played by the music
- * engine (src/lib/audio.ts), which fetches and decodes each one only when
- * it's first needed.
+ * A loop in public/audio, played by src/lib/audio.ts (fetched and decoded on
+ * first use). Stereo AAC in .m4a plays in every browser.
  *
- * To add a track: put the file in public/audio (stereo AAC in .m4a plays
- * everywhere), add it here, and give it to someone below. `frames`,
- * `priming` and `remainder` come from macOS `afinfo <file>` ("N valid
- * frames + P priming + R remainder"): with them the loop skips the
- * encoder's silent edges and wraps around without a gap, whether or not a
- * browser trims them while decoding. Leave them out and it loops the whole
- * decoded file.
+ * `frames`, `priming` and `remainder` come from macOS `afinfo <file>`
+ * ("N valid frames + P priming + R remainder"). They let the loop skip the
+ * encoder's silent edges and wrap without a gap, whether or not the browser
+ * trims them while decoding. Without them the whole decoded file loops.
  */
 export interface Track {
   src: string
-  /** Shown nowhere yet; handy in the debug hook. */
-  title: string
   /** Sample rate of the file. */
   rate: number
   /** The music itself, in frames at `rate`. */
@@ -25,17 +19,13 @@ export interface Track {
   priming?: number
   /** Padding after the music (frames at `rate`). */
   remainder?: number
-  /**
-   * Evens out loudness between tracks: 0–1, on top of the engine's 50 %
-   * ceiling (never above 1, so nothing can get louder than the ceiling).
-   */
+  /** Loudness trim between tracks, 0–1, applied under the engine's 50 % ceiling. */
   trim: number
 }
 
 export const TRACKS = {
   feel2: {
     src: '/audio/feel2.m4a',
-    title: 'Feel 2',
     rate: 44100,
     frames: 2107605,
     priming: 1125,
@@ -44,7 +34,6 @@ export const TRACKS = {
   },
   breathe: {
     src: '/audio/breathe.m4a',
-    title: 'Breathe',
     rate: 44100,
     frames: 1768023,
     priming: 1803,
@@ -53,7 +42,6 @@ export const TRACKS = {
   },
   boom: {
     src: '/audio/boom.m4a',
-    title: 'Boom',
     rate: 44100,
     frames: 1250986,
     priming: 2022,
@@ -68,9 +56,8 @@ export const isTrackId = (id: string): id is TrackId =>
   Object.hasOwn(TRACKS, id)
 
 /**
- * Everyone's own loop: plays while they're the visitor's buddy, and on the
- * homepage's About tile while it shows them. (Most share "Breathe" for now,
- * while we test.)
+ * Each character's loop: plays while they're the visitor's buddy, and on the
+ * homepage's About tile while it shows them.
  */
 export const CHARACTER_TRACKS: Record<BuddyId, TrackId> = {
   datboi: 'feel2',
@@ -84,7 +71,7 @@ export const CHARACTER_TRACKS: Record<BuddyId, TrackId> = {
   nobody: 'boom',
 }
 
-/** The "I WANT TO RAVE!" window on /about (while hovered; a tap on touch screens). */
+/** The "I WANT TO RAVE!" window on /about (on hover, or a tap on touch screens). */
 export const RAVE_TRACK: TrackId = 'breathe'
 
 /** A character's loop (null for an unknown id). */

@@ -1,10 +1,9 @@
 /*
  * Classic Windows 98/2000 chrome, after the 10-10-25 flyer
  * (public/2025-10-10.jpeg): a grey bevelled frame, a navy-to-blue title bar
- * with white text, grey _ □ × buttons. Drawn a little larger than the
- * original, like on the flyer. All of the look lives here and in
- * Win98Window.tsx, so another theme (XP's Luna) is one swap away.
- * Fixed colours, the same in light and dark mode: it's a period piece.
+ * with white text, grey _ □ × buttons, drawn a little larger than the
+ * original, like on the flyer. Fixed colours, the same in light and dark
+ * mode.
  */
 
 .chrome {
@@ -24,14 +23,11 @@
   --w-pressed:
     inset -1px -1px var(--w-hi), inset 1px 1px var(--w-dark),
     inset -2px -2px var(--w-light), inset 2px 2px var(--w-shadow);
-  --w-sunken:
-    inset -1px -1px var(--w-hi), inset 1px 1px var(--w-shadow),
-    inset -2px -2px var(--w-light), inset 2px 2px var(--w-dark);
   font-family: Tahoma, Verdana, 'Segoe UI', Geneva, sans-serif;
   -webkit-font-smoothing: auto;
 }
 
-/* ───────────── The window ───────────── */
+/* The window */
 
 .window {
   display: flex;
@@ -88,7 +84,7 @@
 .title {
   flex: 1;
   min-width: 0;
-  /* (For the ellipsis.) Tall enough for the descenders: g, y, p, j. */
+  /* Clipped for the ellipsis; the line height leaves room for descenders. */
   overflow: hidden;
   font-size: 15px;
   font-weight: 400;
@@ -152,7 +148,7 @@
   display: none;
 }
 
-/* ───────────── Inside a window ───────────── */
+/* Inside a window */
 
 /* A push button; `default` gets the extra dark ring of the dialog's default. */
 .button {
@@ -210,13 +206,7 @@
     inset -1px -1px var(--w-hi);
 }
 
-/* A sunken well (a list box, a picture frame). */
-.well {
-  box-shadow: var(--w-sunken);
-  padding: 2px;
-}
-
-/* ───────────── Desktop icons ───────────── */
+/* Desktop icons */
 
 /* A picture and its name; selected, both turn navy (DesktopIcon.tsx). The
    width is the layout's (desktop.module.css). */

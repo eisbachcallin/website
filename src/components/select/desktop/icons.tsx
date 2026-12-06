@@ -1,10 +1,10 @@
 import { useId } from 'react'
 
 /**
- * The about desktop's icons: 24×24 pixel art, drawn at 48px (two CSS
- * pixels a dot, crisp at any whole device pixel ratio). Each picture is
- * rows of palette letters, '.' clear; it becomes one SVG path per colour.
- * The home wall's signposts (gallery/Gallery.tsx) use them too.
+ * The about desktop's icons, also used by the wall's markers
+ * (gallery/Gallery.tsx): 24×24 pixel art drawn at 48px, so two CSS pixels
+ * per dot stay crisp at any whole device pixel ratio. Each picture is rows
+ * of palette letters ('.' is clear), turned into one SVG path per colour.
  */
 
 const PALETTE: Record<string, string> = {

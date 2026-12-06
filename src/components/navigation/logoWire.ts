@@ -244,7 +244,7 @@ export function createLogoWire(
       frontMaterial.dispose()
       hiddenMaterial.dispose()
       renderer.dispose()
-      // (A lost context has nothing left to give back.)
+      // A lost context has nothing left to release.
       if (!lost) renderer.forceContextLoss()
     },
   }

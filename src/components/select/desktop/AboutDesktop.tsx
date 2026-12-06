@@ -127,13 +127,10 @@ function onIconsKeyDown(e: KeyboardEvent<HTMLElement>) {
 }
 
 /**
- * The Urgent window's music (the 'rave' channel, src/lib/audio.ts): it plays
- * while a mouse is over the window (or keyboard focus is in it, the same
- * thing for the keyboard) and fades when it leaves; clicking does nothing.
- * Touch screens have no hover: there a tap on "I WANT TO RAVE!" plays it
- * until the next tap. Either way it ends when the window is closed or
- * rolled up, or the visitor leaves /about. The buddy's loop dips meanwhile;
- * the select's music (the front resident's track) goes quiet, then returns.
+ * The Urgent window's music (the 'rave' channel in src/lib/audio.ts). Plays
+ * while the mouse is over the window or keyboard focus is in it; on touch
+ * screens a tap toggles it. Stops when the window is closed or rolled up,
+ * or on leaving /about.
  */
 function useRaveMusic(open: boolean, touch: boolean) {
   const [hover, setHover] = useState(false)
@@ -157,7 +154,7 @@ function useRaveMusic(open: boolean, touch: boolean) {
     toggle() {
       setTapped((t) => !t)
     },
-    /** Closed or rolled up: it ends here (and a closed window has no mouse or focus in it). */
+    /** Closed or rolled up. A closed window also loses its hover and focus. */
     reset(closed: boolean) {
       setTapped(false)
       if (closed) {
@@ -185,14 +182,12 @@ function focusIcon(icon: HTMLElement | null, otherwise: WinId) {
 }
 
 /**
- * The about page as a little desktop: the resident select in a classic
- * Windows window, the flyer's "Urgent" window, and desktop icons that are
- * always there: Residents.exe and Rave.exe open (or bring back) their
- * windows, Gallery and Camp go to those pages. Drag the windows by the
- * title bar; _ rolls one up to its title bar, □ makes the select (nearly)
- * full screen, × closes it to its icon. Phones get them full width in the
- * page, not draggable, and the icons on the desktop behind the select:
- * they show (and take focus) once it's rolled up or closed.
+ * The about page as a Windows desktop: the resident select and the flyer's
+ * "Urgent" window, plus icons that reopen them or link to Gallery and Camp.
+ * Windows drag by the title bar; _ rolls one up, □ maximises the select,
+ * × closes it to its icon. On phones the windows are full width and not
+ * draggable, and the icons sit behind the select until it's rolled up or
+ * closed.
  */
 export default function AboutDesktop({ residents }: { residents: Resident[] }) {
   const state = useSyncExternalStore(subscribeWins, readWins, () => INITIAL)
@@ -265,10 +260,9 @@ export default function AboutDesktop({ residents }: { residents: Resident[] }) {
       if (s.closed || s.min) updateWin('select', { closed: false, min: false })
       front('select')
     }
-    // Arriving for a resident (/about#Miso from an event page, the buddy)
-    // after the select was closed earlier in this visit: readWins() only
-    // looks at the hash on its very first read, and a client-side
-    // navigation fires no hashchange.
+    // A resident link (/about#Miso) after the select was closed earlier in
+    // this visit: readWins() only checks the hash on its first read, and a
+    // client-side navigation fires no hashchange.
     if (location.hash.length > 1) {
       const s = readWins().select
       if (s.closed || s.min) updateWin('select', { closed: false, min: false })
@@ -401,11 +395,8 @@ export default function AboutDesktop({ residents }: { residents: Resident[] }) {
           className={styles.urgentWin}
           style={{ zIndex: z('urgent') }}
         >
-          {/* Music while the mouse is over the window (useRaveMusic); on a
-              touch screen a tap plays it until the next tap, so there it's
-              a toggle button. The text blinks, like on the flyer (not while
-              motion is paused: the pause button is how to stop it, and it
-              silences the music too). */}
+          {/* On touch screens it's a toggle button; elsewhere hover plays
+              the music (useRaveMusic). */}
           {touch ? (
             <button
               type='button'

@@ -1,11 +1,9 @@
 /**
- * Menu blips for the character select, synthesised with WebAudio (no files),
- * on the site's one audio context (src/lib/audio.ts). Silent until
- * `unlock()` runs inside a user gesture: browsers only let a page make sound
- * after someone has interacted with it. Silent, too, while the site is
- * muted (the speaker button, here or next to pause) or paused
- * (src/lib/motion.ts): the engine fades its output and suspends, which also
- * cuts off anything still ringing.
+ * Menu blips for the character select, synthesised with WebAudio on the
+ * site's shared audio context (src/lib/audio.ts). Silent until `unlock()`
+ * runs inside a user gesture, since browsers block sound before one, and
+ * while the site is muted or paused: the engine then fades out and
+ * suspends, which also cuts off anything still ringing.
  */
 
 import { effectsContext, effectsOutput, unlockAudio } from '@/lib/audio'

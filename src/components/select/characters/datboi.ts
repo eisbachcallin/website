@@ -20,13 +20,12 @@ import { disposeTree, ps1Material } from '../ps1'
 import type { CharacterFactory } from '../types'
 
 /**
- * 6099x, the designer behind every flyer: Dat Boi. A tall, slender, all
- * green frog sitting bolt upright on a tall unicycle, one arm pointing the
- * way, the other hand on his hip, long legs folded up to the pedals. He
- * rocks back and forth to keep his balance, the wheel rolling under him.
+ * 6099x as Dat Boi: a slender green frog on a tall unicycle, one arm
+ * pointing the way, the other hand on his hip, rocking back and forth to
+ * keep his balance.
  *
- * Built riding along +z (his left is +x), then turned towards the
- * viewer's left, like the meme's three-quarter view. About 1.4 m tall.
+ * Built riding along +z (his left is +x), then turned towards the viewer's
+ * left for the meme's three-quarter view. About 1.4 m tall.
  */
 
 const TAU = Math.PI * 2
@@ -240,7 +239,6 @@ const datboi: CharacterFactory = ({ reducedMotion }) => {
   const roll = new Group() // origin at the axle
   hop.add(roll)
 
-  // ─── wheel ─────────────────────────────────────────────────────────────────
   const wheel = new Group()
   roll.add(wheel)
   {
@@ -279,7 +277,7 @@ const datboi: CharacterFactory = ({ reducedMotion }) => {
     add(roll, new BoxGeometry(0.075, 0.018, 0.045), saddle),
   )
 
-  // ─── frame: fork, seat post, saddle; it leans about the axle ──────────────
+  // The frame (fork, seat post, saddle) leans about the axle.
   const frame = new Group()
   roll.add(frame)
   for (const side of SIDES) {
@@ -294,7 +292,6 @@ const datboi: CharacterFactory = ({ reducedMotion }) => {
   }
   add(frame, blob(0.055, 0.022, 0.11, 7, 4), saddle, 0, SEAT_Y - 0.01, -0.01)
 
-  // ─── the frog ──────────────────────────────────────────────────────────────
   const frog = new Group()
   frog.position.y = SEAT_Y
   frame.add(frog)
@@ -387,7 +384,7 @@ const datboi: CharacterFactory = ({ reducedMotion }) => {
     return { thigh, knee, shin, foot }
   })
 
-  // ─── solve + apply ─────────────────────────────────────────────────────────
+  // Limbs are solved and applied every frame.
   const X = new Vector3(1, 0, 0)
   const DOWN = new Vector3(0, -1, 0)
   const hip = new Vector3()

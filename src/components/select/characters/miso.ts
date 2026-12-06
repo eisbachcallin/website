@@ -16,8 +16,7 @@ import { disposeTree, ps1Material } from '../ps1'
 import type { CharacterFactory } from '../types'
 
 /**
- * Miso (DJ / producer): a galloping horse. A chunky PS1 bay with a dark
- * mane and tail, lighter muzzle and dark hooves, galloping in place.
+ * Miso as a chunky bay horse galloping in place.
  *
  * Built nose along +z, then turned 60° towards +x (the viewer's right) so
  * the side view, which is what makes a horse read, faces the camera.
@@ -37,8 +36,6 @@ const MANE = 0x2a1810
 const MUZZLE = 0xc49a72
 const HOOF = 0x25201d
 const EYE = 0x0e0907
-
-// ─── geometry helpers ────────────────────────────────────────────────────────
 
 interface Ring {
   z: number
@@ -109,8 +106,6 @@ const smoothstep = (a: number, b: number, x: number) => {
   return u * u * (3 - 2 * u)
 }
 const frac = (x: number) => x - Math.floor(x)
-
-// ─── pose ────────────────────────────────────────────────────────────────────
 
 /** Legs in order: left fore, right fore, left hind, right hind. */
 interface Pose {
@@ -233,8 +228,6 @@ function rearPose(p: number, out: Pose) {
   for (let i = 0; i < MANE_N; i++)
     out.mane[i] = 0.35 * Math.sin(paw * 0.7 - i * 0.8)
 }
-
-// ─── the horse ───────────────────────────────────────────────────────────────
 
 const miso: CharacterFactory = ({ reducedMotion }) => {
   const root = new Group()
@@ -426,8 +419,6 @@ const miso: CharacterFactory = ({ reducedMotion }) => {
   }
   legs.push(makeLeg(true, 1), makeLeg(true, -1))
   legs.push(makeLeg(false, 1), makeLeg(false, -1))
-
-  // ─── animation ─────────────────────────────────────────────────────────────
 
   const idle = emptyPose()
   const act = emptyPose()

@@ -1,14 +1,13 @@
 /*
- * The event page. Phones (and portrait tablets): a plain scrolling page,
- * poster first, info below. From 768px on a landscape-ish screen: one
- * screen, no page scroll. The poster on the left, the info on
- * the right (scrolling on its own if it must). Hiding the info slides it out
- * to the right (the shared slide: layout/InfoPanel.module.css) while the
- * poster glides to the middle and grows into the space: transforms only, CSS
- * transitions, so a second click mid-way simply turns them around.
+ * The event page. Phones and portrait tablets: a scrolling page, poster
+ * first, info below. From 768px on a landscape-ish screen: one screen, the
+ * poster on the left, the info on the right (scrolling on its own if it
+ * must). Hiding the info slides it out (layout/InfoPanel.module.css) while
+ * the poster glides to the middle and grows: transforms and CSS transitions
+ * only, so a second click mid-way turns them around.
  *
- * Set by EventStage: --ar (flyer width / height) and, measured, --grow (how
- * much larger the poster may be in the middle).
+ * Set by EventStage: --ar (flyer width / height) and the measured --grow
+ * (how much larger the poster may be in the middle).
  */
 
 .stage {

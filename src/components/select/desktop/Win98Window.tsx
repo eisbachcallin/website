@@ -23,7 +23,7 @@ export interface WindowPlace {
 }
 
 /** Where a window of this size may go: its title bar stays on screen. */
-export function clampPlace(x: number, y: number, w: number): WindowPlace {
+function clampPlace(x: number, y: number, w: number): WindowPlace {
   const vw = document.documentElement.clientWidth || window.innerWidth
   const vh = window.innerHeight
   const keep = Math.min(w, KEEP)
@@ -33,7 +33,7 @@ export function clampPlace(x: number, y: number, w: number): WindowPlace {
   }
 }
 
-export interface Win98WindowProps {
+interface Win98WindowProps {
   title: string
   titleId: string
   /** Drawn on top of the other windows (its title bar is the bright one). */
@@ -53,23 +53,18 @@ export interface Win98WindowProps {
   onActivate?(): void
   /** A mouse (or a hovering pen) came over the window, or left it. */
   onHover?(over: boolean): void
-  /**
-   * Keyboard focus came into the window (the keyboard's hover), or left it
-   * (or a click moved it inside).
-   */
+  /** Keyboard focus entered the window (true), or left it or a click moved it inside (false). */
   onKeyboardFocus?(within: boolean): void
   className?: string
-  bodyClassName?: string
   style?: CSSProperties
   children: ReactNode
 }
 
 /**
- * A classic Windows 98/2000 window: grey bevelled frame, navy-to-blue title
- * bar, _ □ × buttons. Drag it by the title bar (mouse, pen or touch); the
- * title bar can't leave the screen. Double-click the title to maximise.
- * Position, size and stacking are the caller's (CSS vars --x / --y are set
- * here once it has been dragged; data-dragging while it moves).
+ * A classic Windows 98/2000 window. Drags by the title bar, which always
+ * stays on screen; double-clicking the title maximises. The caller owns
+ * position, size and stacking: once dragged, the window sets --x / --y, and
+ * data-dragging while it moves.
  */
 export default function Win98Window({
   title,
@@ -87,7 +82,6 @@ export default function Win98Window({
   onHover,
   onKeyboardFocus,
   className,
-  bodyClassName,
   style,
   children,
 }: Win98WindowProps) {
@@ -121,8 +115,7 @@ export default function Win98Window({
     if ((e.target as Element).closest('button')) return
     const el = ref.current
     if (!el) return
-    // Where it is on screen, even while CSS moves it along (a
-    // transition): the drag takes it from there.
+    // Start from where it is on screen, even mid-transition.
     const r = el.getBoundingClientRect()
     drag.current = {
       id: e.pointerId,
@@ -263,7 +256,7 @@ export default function Win98Window({
           </button>
         </div>
       </div>
-      <div className={clsx(styles.body, bodyClassName)}>{children}</div>
+      <div className={styles.body}>{children}</div>
     </section>
   )
 }

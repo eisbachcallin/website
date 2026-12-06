@@ -32,13 +32,9 @@ import {
 } from './humanoid'
 
 /**
- * Dubz.you aka Turdbaby, bass-music DJ, as a classic circus clown: a baggy
- * orange-yellow jumpsuit with long sleeves and trousers gathered at the
- * ankles, dark red braces and belt, three red pom-pom buttons and a small
- * ruff. White face paint with blue diamond eyes, a red nose and a red grin;
- * a bald crown with a little red top knot and two big round red puffs of
- * hair. Bare open hands, dark shoes with orange toe caps. T-posing, arms a
- * little raised and palms out.
+ * Dubz.you aka Turdbaby as a circus clown in a baggy orange-yellow
+ * jumpsuit, with a red top knot and two red puffs of hair, T-posing with
+ * the arms a little raised and palms out.
  */
 
 const SUIT = 0xffa52c

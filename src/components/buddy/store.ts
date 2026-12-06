@@ -92,7 +92,7 @@ export function subscribeBuddy(onChange: () => void) {
   }
 }
 
-/** A resident (or the secret one) was selected: they follow from now on (where the last one stood). */
+/** Makes `id` the buddy, standing where the previous one stood. */
 export function chooseBuddy(id: BuddyId, name: string) {
   const current = readBuddy()
   pickedAt = performance.now()
@@ -112,7 +112,7 @@ export function dismissBuddy() {
   write(null)
 }
 
-/** Just picked (not restored from an earlier visit): the buddy pops in. */
+/** Picked in the last 2.5 s rather than restored from storage: the buddy pops in. */
 export function pickedJustNow() {
   return performance.now() - pickedAt < 2500
 }

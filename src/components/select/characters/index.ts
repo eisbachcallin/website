@@ -1,10 +1,8 @@
 import type { BuddyId, CharacterFactory } from '../types'
 
 /**
- * Each character's code loads on its own, when the select screen (or the
- * buddy, or the 404 page) needs it. `nobody` is the secret one (types.ts):
- * the ring only ever asks for CHARACTER_IDS, so only the 404 page and the
- * buddy load him.
+ * One lazily loaded chunk per character. The ring only loads CHARACTER_IDS;
+ * the secret `nobody` is loaded by the 404 page and the buddy.
  */
 export const CHARACTERS: Record<BuddyId, () => Promise<CharacterFactory>> = {
   miso: () => import('./miso').then((m) => m.default),

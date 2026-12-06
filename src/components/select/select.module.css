@@ -10,7 +10,6 @@
   --ps-ink: 18 4 42;
   --ps-violet: 107 31 214;
   --ps-cyan: 95 242 255;
-  --ps-pink: 255 61 210;
   container-type: inline-size;
   display: flex;
   flex-direction: column;
@@ -158,7 +157,7 @@
   }
 }
 
-/* ───────────── The scene ───────────── */
+/* The scene */
 
 .backdrop {
   background:
@@ -184,7 +183,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* ───────────── Type ───────────── */
+/* Type */
 
 /* Squared techno, cyan into violet with a violet outline (10 - 10 - 25). */
 .num {
@@ -227,7 +226,7 @@
   background-clip: text;
 }
 
-/* ───────────── Controls ───────────── */
+/* Controls */
 
 .arrow {
   color: rgb(var(--ps-cyan));
@@ -316,7 +315,7 @@
   }
 }
 
-/* ───────────── The panel ───────────── */
+/* The panel */
 
 .strip {
   background: linear-gradient(90deg, #ff3dd2 0%, #8a3cff 55%, transparent 100%);
@@ -407,7 +406,7 @@
   }
 }
 
-/* ───────────── Status bar ───────────── */
+/* Status bar */
 
 .status {
   display: flex;

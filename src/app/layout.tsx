@@ -10,17 +10,16 @@ import { Geist_Mono, Instrument_Sans, Inter } from 'next/font/google'
 import './globals.css'
 import { Providers } from './providers'
 
-// Body copy: a calm, modern grotesque.
+// Body copy.
 const sans = Instrument_Sans({
   subsets: ['latin'],
   display: 'swap',
   variable: '--font-sans',
 })
 
-// Titles (`font-display`): Inter, never preloaded from here, so the wall,
-// which has no titles, never fetches it. The pages with titles preload their
-// own copy (layout/displayFont.ts); this one is for the rest, the 404 above
-// all (a font the root not-found imports is preloaded on every route).
+// Titles (`font-display`). Not preloaded, so the wall never fetches it; pages
+// with titles preload their own copy (layout/displayFont.ts). The 404 uses
+// this one: fonts the root not-found imports are preloaded on every route.
 const display = Inter({
   subsets: ['latin'],
   axes: ['opsz'],
@@ -52,8 +51,7 @@ export default function RootLayout({
   return (
     <html
       lang='en'
-      // Smooth scrolling only when motion is welcome (paused motion turns it
-      // off too: MotionToggle.tsx).
+      // Paused motion turns smooth scrolling off too (MotionToggle.tsx).
       className={clsx(
         sans.variable,
         display.variable,

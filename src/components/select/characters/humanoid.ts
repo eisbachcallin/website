@@ -28,7 +28,7 @@ import { ps1Material } from '../ps1'
 export type Side = 1 | -1
 export const SIDES: readonly Side[] = [1, -1]
 
-export interface HumanoidColors {
+interface HumanoidColors {
   skin: ColorRepresentation
   /** Shirt: chest and belly. */
   torso: ColorRepresentation
@@ -47,7 +47,7 @@ export interface HumanoidColors {
   shin?: ColorRepresentation
 }
 
-export interface HumanoidOptions {
+interface HumanoidOptions {
   colors: HumanoidColors
   /** Feet to the top of the head (hair and hats go on top). */
   height?: number
@@ -83,7 +83,7 @@ export interface HumanoidOptions {
   limbSegments?: number
 }
 
-export type HumanoidDims = Required<Omit<HumanoidOptions, 'colors'>> & {
+type HumanoidDims = Required<Omit<HumanoidOptions, 'colors'>> & {
   /** Top of the hips above the hip joints (the spine pivot, pelvis-local). */
   waistY: number
   /** Crotch below the hip joints. */
@@ -97,7 +97,7 @@ export type HumanoidDims = Required<Omit<HumanoidOptions, 'colors'>> & {
   shinLength: number
 }
 
-export interface ArmRig {
+interface ArmRig {
   shoulder: Group
   elbow: Group
   wrist: Group
@@ -106,7 +106,7 @@ export interface ArmRig {
   hand: Mesh
 }
 
-export interface LegRig {
+interface LegRig {
   hip: Group
   knee: Group
   ankle: Group
@@ -115,7 +115,7 @@ export interface LegRig {
   foot: Mesh
 }
 
-export interface Humanoid {
+interface Humanoid {
   root: Group
   /** At the hip joints; move it to bob or sway the whole body. */
   pelvis: Group
@@ -383,10 +383,6 @@ export function buildHumanoid(opts: HumanoidOptions): Humanoid {
   }
 }
 
-/* ---------------------------------------------------------------------------
- * Geometry helpers
- * ------------------------------------------------------------------------- */
-
 /**
  * An n-sided frustum centred on the origin (y from -h/2 to h/2), elliptical:
  * `w` across x and `d` across z, top and bottom set separately. With `seam`
@@ -432,7 +428,7 @@ export function limb(
 }
 
 /** A palm-down mitten hand with a thumb, pointing along `side * x`. */
-export function handGeometry(
+function handGeometry(
   side: Side,
   len: number,
   wristRadius: number,
@@ -660,10 +656,6 @@ export function surfaceZ(target: Mesh, x: number, y: number, fallback = 0) {
   return hit ? hit.point.z : fallback
 }
 
-/* ---------------------------------------------------------------------------
- * Animation helpers
- * ------------------------------------------------------------------------- */
-
 /** Smooth interpolation through [time, value] keys (times ascending). */
 export function keys(p: number, k: readonly (readonly [number, number])[]) {
   if (p <= k[0][0]) return k[0][1]
@@ -678,7 +670,7 @@ export function keys(p: number, k: readonly (readonly [number, number])[]) {
   return k[k.length - 1][1]
 }
 
-export const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x)
+const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x)
 export const smooth = (x: number) => {
   const u = clamp01(x)
   return u * u * (3 - 2 * u)

@@ -1,18 +1,15 @@
 /**
  * The About tile's live part: the about page's character select, small, in
- * a canvas that isn't on the page, copied into the tile's texture about 14
- * times a second. No stats, no bio: the turntable, whoever is in front,
- * their name in its own style and ◄ ►. Every few seconds it turns to the
- * next resident, who does their move on landing (not while the pointer is
- * on the tile). Whoever is in front is also whose music the wall plays
- * (onFront; see Gallery.tsx).
+ * an offscreen canvas copied into the tile's texture 14 times a second: the
+ * turntable, the front resident's name and ◄ ►. Every few seconds it turns
+ * to the next resident (not while hovered), who does their move on landing.
+ * The wall plays the front resident's music (onFront; see Gallery.tsx).
  *
- * Loaded with a dynamic import the first time the tile is on screen, so
- * three.js and the models stay out of the wall's own code. It only draws
- * while the tile is on screen, the tab is visible and the first-visit
- * intro isn't playing; otherwise the tile keeps its last frame. Reduced
- * or paused motion (followed live): a still frame, no turning, redrawn only
- * when something changes.
+ * Dynamically imported the first time the tile is on screen, so three.js and
+ * the models stay out of the wall's bundle. It only draws while the tile is
+ * on screen, the tab is visible and the intro isn't playing; otherwise the
+ * tile keeps its last frame. With reduced or paused motion it shows a still
+ * frame, redrawn only when something changes.
  */
 
 import residents from '@/config/residents'
@@ -53,8 +50,8 @@ export interface AboutLive {
   dispose(): void
 }
 
-export interface AboutLiveOptions {
-  /** The OS asked for reduced motion when it was made: the characters hold a still pose. */
+interface AboutLiveOptions {
+  /** OS reduced-motion setting at creation: the characters hold a still pose. */
   reducedMotion: boolean
   /**
    * Who's in front at first. The wall picks (and remembers) them, since it
@@ -63,32 +60,10 @@ export interface AboutLiveOptions {
   initial: CharacterId
   /** A new frame is in `canvas`. */
   onFrame(canvas: HTMLCanvasElement): void
-  /**
-   * Someone else is in front in the picture now (their name just changed),
-   * starting with the first frame: whose music the tile plays.
-   */
+  /** A different resident is in front in the picture, from the first frame on. */
   onFront?(front: CharacterId): void
-  /** It can't run (no WebGL, the GPU let go, an error): show the old tile. */
+  /** It can't run (no WebGL, context lost, an error): show the painted tile. */
   onFail(): void
-}
-
-declare global {
-  interface Window {
-    /** Development only: the About tile's state, for tests. */
-    __aboutTile?: {
-      state(): {
-        front: CharacterId
-        running: boolean
-        hasFrame: boolean
-        frames: number
-        /** Average ms per frame: the 3D, then compositing and the upload. */
-        ms3d: number
-        ms2d: number
-      }
-      /** Turn to the next resident now. */
-      next(): void
-    }
-  }
 }
 
 const FPS = 14
@@ -115,11 +90,7 @@ const FRAME = {
   h: NAME_BOTTOM - NAME_MAX_H - 8 - (SCENE.y + 40),
 }
 
-/**
- * The select's squared techno labels (Orbitron, like the about page), but
- * not preloaded: this module is part of the homepage's code, and the tile
- * may never come on screen.
- */
+/** The select's techno labels, as on the about page. Not preloaded: the tile may never come on screen. */
 const techno = Orbitron({
   subsets: ['latin'],
   weight: ['800', '900'],
@@ -236,10 +207,7 @@ export function createAboutLive(options: AboutLiveOptions): AboutLive {
   let last = 0
   let dwell = 0
   let wasTurning = false
-  let frames = 0
-  let spent3d = 0
-  let spent2d = 0
-  /** When the name changed (for its little pop), in seconds of tile time. */
+  /** Tile time in seconds; nameAt is when the name last changed, for its pop. */
   let clock = 0
   let nameAt = -1
   let shownName = -1
@@ -457,7 +425,6 @@ export function createAboutLive(options: AboutLiveOptions): AboutLive {
         clock += dt
         if (!still && hasFrame) autoTurn(dt)
         stage.render(dt)
-        const rendered = performance.now()
         if (fontsReady && stageReady) {
           compose()
           hasFrame = true
@@ -466,9 +433,6 @@ export function createAboutLive(options: AboutLiveOptions): AboutLive {
             toldFront = shownName
             options.onFront?.(CHARACTER_IDS[shownName])
           }
-          frames++
-          spent3d += rendered - started
-          spent2d += performance.now() - rendered
         }
       }
     } catch (err) {
@@ -537,25 +501,6 @@ export function createAboutLive(options: AboutLiveOptions): AboutLive {
     sync()
   })
 
-  const devHook: Window['__aboutTile'] =
-    process.env.NODE_ENV === 'production'
-      ? undefined
-      : {
-          state: () => ({
-            front: CHARACTER_IDS[stage.front],
-            running: !!timer,
-            hasFrame,
-            frames,
-            ms3d: frames ? +(spent3d / frames).toFixed(2) : 0,
-            ms2d: frames ? +(spent2d / frames).toFixed(2) : 0,
-          }),
-          next: () => {
-            dwell = 0
-            stage.step(1)
-          },
-        }
-  if (devHook) window.__aboutTile = devHook
-
   return {
     canvas,
     get hasFrame() {
@@ -583,7 +528,6 @@ export function createAboutLive(options: AboutLiveOptions): AboutLive {
       names.clear()
       counters.clear()
       for (const c of [canvas, base]) c.width = c.height = 1
-      if (devHook && window.__aboutTile === devHook) delete window.__aboutTile
     },
   }
 }

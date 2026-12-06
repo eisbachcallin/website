@@ -25,13 +25,13 @@ import { CHARACTER_IDS, type CharacterId } from './types'
  */
 
 /** A colour stop of a vertical gradient: `at` runs 0 (top) to 1 (bottom). */
-export interface NameStop {
+interface NameStop {
   at: number
   colour: string
 }
 
 /** A copy of the letters behind them: a hard offset (blur 0) or a glow. In em. */
-export interface NameShadow {
+interface NameShadow {
   x: number
   y: number
   blur: number
@@ -39,7 +39,7 @@ export interface NameShadow {
 }
 
 /** A box behind the name, like the flyer's pink and black blocks. */
-export interface NameBlock {
+interface NameBlock {
   /** Top to bottom of the block; one stop is a flat colour. */
   fill: NameStop[]
   /** Around the lines' boxes, in em: top, right, bottom, left. */
@@ -50,15 +50,9 @@ export interface NameBlock {
   stars?: string
 }
 
-export interface NameTreatment {
+interface NameTreatment {
   /** What on the flyer it riffs on. */
   note: string
-  /** next/font class that sets this face as the element's font-family. */
-  className: string
-  /** next/font class that defines `cssVar` (put it on an ancestor). */
-  variableClassName: string
-  /** The CSS custom property holding the font-family list. */
-  cssVar: string
   /** The font-family list, plain: for CSS `font-family` and a canvas `font`. */
   family: string
   weight: number
@@ -94,12 +88,7 @@ export interface NameTreatment {
 }
 
 /** A starfield, as [x, y, radius in em, alpha] over the block (0–1 each way). */
-export const NAME_STARS: readonly (readonly [
-  number,
-  number,
-  number,
-  number,
-])[] = [
+const NAME_STARS: readonly (readonly [number, number, number, number])[] = [
   [0.03, 0.2, 0.035, 0.95],
   [0.08, 0.8, 0.022, 0.6],
   [0.15, 0.1, 0.018, 0.5],
@@ -120,9 +109,6 @@ const BLOCK_SHADOW = { x: 3, y: 3, colour: 'rgb(18 4 40 / 0.55)' }
 export const nameStyles: Record<CharacterId, NameTreatment> = {
   miso: {
     note: 'MISO and DUBZLINGER: heavy and wide, violet into magenta, bevelled',
-    className: nameMiso.className,
-    variableClassName: nameMiso.variable,
-    cssVar: '--font-name-miso',
     family: nameMiso.style.fontFamily,
     weight: 400,
     style: 'normal',
@@ -145,9 +131,6 @@ export const nameStyles: Record<CharacterId, NameTreatment> = {
   },
   turdbaby: {
     note: 'I WANT TO RAVE!: bubbly glossy pink on a pale pink block',
-    className: nameDubz.className,
-    variableClassName: nameDubz.variable,
-    cssVar: '--font-name-dubz',
     family: nameDubz.style.fontFamily,
     weight: 400,
     style: 'normal',
@@ -174,9 +157,6 @@ export const nameStyles: Record<CharacterId, NameTreatment> = {
   },
   noisecolors: {
     note: 'The flyer’s rainbow blob in glitched type, split like a worn VHS',
-    className: nameNoise.className,
-    variableClassName: nameNoise.variable,
-    cssVar: '--font-name-noise',
     family: nameNoise.style.fontFamily,
     weight: 400,
     style: 'normal',
@@ -201,9 +181,6 @@ export const nameStyles: Record<CharacterId, NameTreatment> = {
   },
   treasureirie: {
     note: 'A flying hero’s comic-book logo: gold, with a green, red and violet drop',
-    className: nameIrie.className,
-    variableClassName: nameIrie.variable,
-    cssVar: '--font-name-irie',
     family: nameIrie.style.fontFamily,
     weight: 400,
     style: 'normal',
@@ -227,9 +204,6 @@ export const nameStyles: Record<CharacterId, NameTreatment> = {
   },
   weiky: {
     note: 'moebius: chrome serif, lowercase and spaced out, on a pink block',
-    className: nameWeiky.className,
-    variableClassName: nameWeiky.variable,
-    cssVar: '--font-name-weiky',
     family: nameWeiky.style.fontFamily,
     weight: 400,
     style: 'normal',
@@ -258,9 +232,6 @@ export const nameStyles: Record<CharacterId, NameTreatment> = {
   },
   visionaer: {
     note: 'Backone in orbit: seventies sci-fi in neon, on a black starfield',
-    className: nameVisionaer.className,
-    variableClassName: nameVisionaer.variable,
-    cssVar: '--font-name-visionaer',
     family: nameVisionaer.style.fontFamily,
     weight: 400,
     style: 'normal',
@@ -292,9 +263,6 @@ export const nameStyles: Record<CharacterId, NameTreatment> = {
   },
   datboi: {
     note: '10 - 10 - 25: squared techno, violet into cyan, violet outline',
-    className: nameDatboi.className,
-    variableClassName: nameDatboi.variable,
-    cssVar: '--font-name-datboi',
     family: nameDatboi.style.fontFamily,
     weight: 900,
     style: 'normal',
@@ -315,7 +283,7 @@ export const nameStyles: Record<CharacterId, NameTreatment> = {
 }
 
 /** The name as it's set: upper- or lowercased per treatment. */
-export function nameText(id: CharacterId, name: string) {
+function nameText(id: CharacterId, name: string) {
   const t = nameStyles[id]
   if (t.case === 'upper') return name.toUpperCase()
   if (t.case === 'lower') return name.toLowerCase()
@@ -346,7 +314,7 @@ export function nameLines(id: CharacterId, name: string): string[] {
 }
 
 /** A canvas `font` string for the name at `px`. */
-export function nameFont(id: CharacterId, px: number) {
+function nameFont(id: CharacterId, px: number) {
   const t = nameStyles[id]
   return `${t.style} ${t.weight} ${px}px ${t.family}`
 }
@@ -388,8 +356,6 @@ export function nameSizeEm(id: CharacterId, name: string) {
     height: lines.length * t.lineHeight + pt + pb,
   }
 }
-
-/* ───────────── DOM ───────────── */
 
 const em = (n: number) => `${+n.toFixed(4)}em`
 
@@ -492,9 +458,7 @@ export function nameLayers(id: CharacterId) {
   return { outer: block ?? outer, text, line, copies, under, over }
 }
 
-/* ───────────── Canvas ───────────── */
-
-export interface NameBox {
+interface NameBox {
   /** The whole thing, block included, in canvas units. */
   width: number
   height: number

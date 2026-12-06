@@ -6,7 +6,7 @@
  * The page's frame carries data-info="shown" | "hidden"; the pill's
  * aria-expanded says the same, and its label and icon follow it, so an
  * inline script can set both before the first paint (no flip on a reload).
- * Transitions only, so a second click mid-way simply turns them around;
+ * Transitions only, so a second click mid-way turns them around;
  * the pause makes them instant (MotionToggle.tsx), reduced motion fades.
  */
 

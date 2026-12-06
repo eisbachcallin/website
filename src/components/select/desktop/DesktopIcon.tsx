@@ -22,12 +22,11 @@ interface IconProps {
   title: string
   selected: boolean
   onSelect(): void
-  className?: string
 }
 
 /**
- * Desktop icons open like on Windows: a mouse click selects, a double
- * click opens; Enter (or Space) opens; a tap opens straight away.
+ * Windows-style icon presses: a mouse click selects and a double click
+ * opens; Enter, Space or a tap opens straight away.
  */
 function usePress(open: () => void, select: () => void) {
   const pointer = useRef('')
@@ -67,7 +66,6 @@ export function DesktopIcon({
   selected,
   onSelect,
   onOpen,
-  className,
   ref,
 }: IconProps & { onOpen(): void; ref?: Ref<HTMLButtonElement> }) {
   const press = usePress(onOpen, onSelect)
@@ -82,7 +80,7 @@ export function DesktopIcon({
       onFocus={press.onFocus}
       onClick={(e) => (press.opens(e) ? onOpen() : onSelect())}
       onDoubleClick={press.onDoubleClick}
-      className={clsx(styles.chrome, styles.icon, className)}
+      className={clsx(styles.chrome, styles.icon)}
     >
       <Face icon={icon} label={label} />
     </button>
@@ -97,7 +95,6 @@ export function DesktopLink({
   selected,
   onSelect,
   href,
-  className,
 }: IconProps & { href: string }) {
   const router = useRouter()
   const press = usePress(() => router.push(href), onSelect)
@@ -118,7 +115,7 @@ export function DesktopLink({
       }}
       onDoubleClick={press.onDoubleClick}
       draggable={false}
-      className={clsx(styles.chrome, styles.icon, className)}
+      className={clsx(styles.chrome, styles.icon)}
     >
       <Face icon={icon} label={label} />
     </Link>

@@ -1,18 +1,17 @@
-/* The logo in the top-left corner. At rest it is a flat badge: the logo in ink
-   on a surface disc, so it reads over the flyers. Every now and then (and on
-   hover) it cross-fades into a neon wireframe of itself, the intro's look,
-   drawn straight on the page, which makes one full turn and fades back. That
-   turn is drawn by three.js (logoWire.ts) on a canvas in .wire; HeaderLogo.tsx
-   sets [data-wire] for it and drives --wire (0 flat, 1 wireframe).
+/* The logo in the top-left corner. At rest a flat badge: the logo in ink on a
+   surface disc, so it reads over the flyers. Now and then (and on hover) it
+   cross-fades into a neon wireframe of itself that makes one full turn and
+   fades back, drawn by three.js (logoWire.ts) on a canvas in .wire;
+   HeaderLogo.tsx sets [data-wire] and drives --wire (0 flat, 1 wireframe).
 
-   Without WebGL it turns as a coin instead — front, back and a rim of thin
-   strips around the outer ring — for which HeaderLogo.tsx sets [data-spin]
-   and removes it at the end.
+   Without WebGL it turns as a coin instead (front, back and a rim of thin
+   strips around the outer ring); HeaderLogo.tsx sets [data-spin] for the
+   length of the turn.
 
    Everything inside .view is laid out 3× larger (a 120px coin, 15px thick)
    and scaled down to 40px: Chrome rasterises layers under a perspective at
-   1× (ignoring the screen's pixel ratio), which made the turning coin soft
-   and jaggy on retina screens. Drawn 3× larger, it stays sharp. */
+   1×, ignoring the pixel ratio, so a coin drawn at size turns soft and
+   jaggy on retina screens. */
 
 .logo {
   --size: 120px;
@@ -132,11 +131,8 @@
   }
 }
 
-/* ── The wireframe turn ── */
-
-/* The flat logo (and its disc) fades out as the lines fade in over it, with
-   nothing behind them but the page. */
-
+/* The wireframe turn: the flat logo (and its disc) fades out as the lines
+   fade in over it, with nothing behind them but the page. */
 .logo[data-wire] .view {
   opacity: calc(1 - var(--wire, 0));
 }

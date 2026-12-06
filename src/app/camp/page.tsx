@@ -15,10 +15,6 @@ import clsx from 'clsx'
 import Image from 'next/image'
 import styles from './camp.module.css'
 
-// Placeholder shown between CAMP events.
-// The full ticket-redemption page is preserved in `page.event.tsx.bak` —
-// swap it back into `page.tsx` when the next CAMP event is planned.
-
 type Photo = { src: string; height: number; alt: string }
 
 /** Every photo is 1116px wide; `height` keeps each one's aspect ratio (no layout shift). */
@@ -92,9 +88,8 @@ const runs: Photo[][] = [
 const pairs = [runs.slice(0, 2), runs.slice(2)]
 
 /**
- * The photos on the left, the text on the right as an info column like an
- * event page's, which "Hide info" slides away while the photos grow into
- * the room (InfoPanel.tsx). Phones: the text first, then the photos.
+ * Photos on the left, the info column on the right (InfoPanel.tsx); with the
+ * info hidden the photos grow into the room. Phones: text first, then photos.
  */
 export default function CampPage() {
   return (
@@ -105,13 +100,11 @@ export default function CampPage() {
         styles.camp,
         // The title's face (and its preload, this page only).
         displayFont.variable,
-        // A split screen has no footer (the text column would cover it);
-        // from 1024px it's one screen, like the about and event pages: the
-        // photos are sized to fit, no page scroll.
+        // Split screen: no footer (the text column would cover it); from
+        // 1024px the photos fit one screen, so no page scroll either.
         '[@media(min-width:768px)_and_(min-aspect-ratio:4/5)]:[body:has(&)_footer]:hidden [@media(min-width:1024px)_and_(min-aspect-ratio:4/5)]:[html:has(&)]:overflow-hidden',
       )}
     >
-      {/* The flyer wall's dither, quietly moving behind the photos. */}
       <DitherBackdrop />
 
       <InfoColumn className={styles.text}>
@@ -158,11 +151,9 @@ export default function CampPage() {
                     alt={photo.alt}
                     width={PHOTO_WIDTH}
                     height={photo.height}
-                    // Split screen from 1024px: one column of four, as wide
-                    // as the height allows (camp.module.css: about
-                    // (100vh - 120px) / 3.02) or the width with the text
-                    // hidden (the larger: (100vw - 188px) / 4); one of two
-                    // below (the same, 2 up, from 768px), and on phones.
+                    // From 1024px one of four columns, capped by the height
+                    // (camp.module.css) and by the width with the text
+                    // hidden; one of two columns below.
                     sizes='(min-width: 1024px) and (min-aspect-ratio: 4/5) min(33.2vh - 40px, 25vw - 47px), (min-width: 768px) and (min-aspect-ratio: 4/5) calc(50vw - 82px), calc(50vw - 22px)'
                     // On a laptop they're all on the first screen.
                     loading='eager'

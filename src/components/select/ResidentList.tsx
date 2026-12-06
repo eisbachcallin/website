@@ -4,11 +4,10 @@ import { LinkChips, NameArt, StatBars, pad2 } from './parts'
 import styles from './select.module.css'
 
 /**
- * Every resident at once, in the select's dress: what the window shows
- * without WebGL 2. The select also keeps a copy for screen readers
- * (`hiddenCopy`), so each name, bio and link can be read without turning
- * the ring. Event pages link to a resident by name (/about#Miso): here each
- * card carries that id; the select keeps its own.
+ * Every resident at once, in the select's style: the window's fallback
+ * without WebGL 2. With `hiddenCopy` it renders a screen-reader-only copy,
+ * so every bio and link can be read without turning the ring. Each card's
+ * id is the resident's name, for event-page links like /about#Miso.
  */
 export default function ResidentList({
   residents,

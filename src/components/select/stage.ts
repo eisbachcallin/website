@@ -1,25 +1,18 @@
 /**
- * The about page's character select, in three.js: seven residents on a
- * turntable, the one in front lit under a spotlight, its two neighbours as
- * flat dark silhouettes, the rest out of sight behind. Selecting (the
- * SELECT button, Enter, a click on the front character) plays the front
- * character's move.
+ * The about page's character select in three.js: the residents on a
+ * turntable, the front one lit by a spotlight, its two neighbours as flat
+ * dark silhouettes, the rest hidden behind.
  *
- * PS1/N64 look, kept clean: the scene is drawn at about 320 lines straight
- * onto a canvas just that small, scaled up by a whole number of device
- * pixels with crisp edges, and vertices snap to that pixel grid (see
- * `ps1.ts`), so polygons wobble a little as they move. Simple fog, no
- * dithering.
+ * PS1 look: the scene renders at about 320 lines onto a canvas that small,
+ * scaled up by a whole number of device pixels, with vertices snapped to
+ * that pixel grid (`ps1.ts`).
  *
- * Everyone shares one scale, one unit to the metre: a small character looks
- * small. Only one that would overflow its slot is shrunk to fit.
+ * Loaded with a dynamic import, so three.js only ships once /about has
+ * painted. Renders only while on screen, with the tab visible and the
+ * first-visit intro gone.
  *
- * Loaded with a dynamic import, so three.js and the models only ship once
- * /about has painted. It renders only while it's on screen, the tab is
- * visible and the first-visit intro isn't covering the page.
- *
- * `createOffscreenSelectStage` is the same scene in a canvas that isn't on
- * the page, drawn only when its owner asks (the wall's "About" tile).
+ * `createOffscreenSelectStage` draws the same scene into an off-page canvas
+ * on demand, for the wall's "About" tile.
  */
 
 import {
@@ -73,7 +66,7 @@ export interface SelectStage {
   dispose(): void
 }
 
-export interface SelectStageOptions {
+interface SelectStageOptions {
   /** The box (over the canvas host) the front character is framed in. */
   frame: HTMLElement
   /** Who starts in front (index in CHARACTER_IDS). */
@@ -87,40 +80,6 @@ export interface SelectStageOptions {
   onLost(): void
   /** The front character was clicked or tapped (not dragged). */
   onActivate?(): void
-}
-
-declare global {
-  interface Window {
-    /** Development only: deterministic control for screenshots. */
-    __select?: {
-      state(): {
-        p: number
-        target: number
-        front: number
-        loaded: number
-        frames: number
-        /** How many select moves have played. */
-        selects: number
-      }
-      /** Freeze the idle loops at `t` seconds (NaN: run in real time). */
-      freeze(t: number): void
-      /** Skip the rest of the turn. */
-      settle(): void
-      /** Play the front character's move. */
-      select(): void
-      /** Screen boxes (CSS px, page coordinates) of the shown characters. */
-      boxes(): {
-        index: number
-        role: string
-        x: number
-        y: number
-        w: number
-        h: number
-      }[]
-      /** Each character's solid size in metres, and the scale it is shown at. */
-      sizes(): { id: string; w: number; h: number; d: number; scale: number }[]
-    }
-  }
 }
 
 const N = CHARACTER_IDS.length
@@ -161,9 +120,6 @@ interface Slot {
   role: Role
   /** How far the fit lifts the character (something poked below the floor). */
   lift: number
-  /** Solid size (m) before scaling, and the scale it's shown at. */
-  size: Vector3
-  scale: number
   /** A little hop for characters without a move of their own. */
   hopAt: number
 }
@@ -262,7 +218,6 @@ interface RingOptions {
  * when frames happen and how big the canvas is.
  */
 interface Ring {
-  renderer: WebGLRenderer
   /** Ring position in slots (resident `p` is in front), its velocity, and where it's heading. */
   p: number
   v: number
@@ -296,16 +251,6 @@ interface Ring {
   /** Screen boxes of the shown characters, in CSS px of the canvas. */
   boxes(): ScreenBox[]
   playSelect(): void
-  freeze(t: number): void
-  state(): {
-    p: number
-    target: number
-    front: number
-    loaded: number
-    frames: number
-    selects: number
-  }
-  sizes(): { id: string; w: number; h: number; d: number; scale: number }[]
   dispose(): void
 }
 
@@ -323,8 +268,6 @@ function createRing(canvas: HTMLCanvasElement, options: RingOptions): Ring {
   renderer.autoClear = false
   renderer.setClearColor(0x000000, 0)
 
-  // ───────────── Scene ─────────────
-
   const scene = new Scene()
   scene.fog = new Fog(0x2c0b5e, DIST + 1.2, DIST + 9)
   const camera = new PerspectiveCamera(32, 1, 0.1, 60)
@@ -336,7 +279,7 @@ function createRing(canvas: HTMLCanvasElement, options: RingOptions): Ring {
   )
   camera.lookAt(look)
 
-  // Like the dev turntable: a lavender sky, a deep purple bounce, a key light.
+  // A lavender sky, a deep purple bounce, a key light.
   scene.add(new HemisphereLight(0xe8dcff, 0x2a0b4d, 1.5))
   scene.add(new AmbientLight(0xffffff, 0.22))
   const key = new DirectionalLight(0xffffff, 2.0)
@@ -500,28 +443,19 @@ function createRing(canvas: HTMLCanvasElement, options: RingOptions): Ring {
       settled: false,
       role: 'hidden' as Role,
       lift: 0,
-      size: new Vector3(),
-      scale: 1,
       hopAt: -1,
     }
   })
 
-  // ───────────── State ─────────────
-
   let dead = false
   let clock = 0
   let still = false
-  let frozen = NaN
-  let frames = 0
   let ready = false
   let dragging = false
-  /** Ring position in slots (resident `p` is in front), its velocity, and where it's heading. */
   let p = options.initial
   let v = 0
   let goal = options.initial
   let front = mod(Math.round(p), N)
-  let selects = 0
-  let loaded = 0
   // Layout, in CSS px of the canvas.
   let cw = 1
   let ch = 1
@@ -573,8 +507,6 @@ function createRing(canvas: HTMLCanvasElement, options: RingOptions): Ring {
       slot.lift = box.min.y < -0.01 ? -box.min.y * scale : 0
       slot.fit.position.set(-centre.x * scale, slot.lift, -centre.z * scale)
     }
-    slot.size.copy(size)
-    slot.scale = scale
     slot.fit.scale.setScalar(scale)
     // The shadow blob: under the feet, a little wider than they spread;
     // smaller and fainter the higher someone floats.
@@ -597,7 +529,6 @@ function createRing(canvas: HTMLCanvasElement, options: RingOptions): Ring {
 
   function settle(i: number) {
     slots[i].settled = true
-    loaded++
     options.requestDraw()
   }
 
@@ -618,8 +549,6 @@ function createRing(canvas: HTMLCanvasElement, options: RingOptions): Ring {
         settle(i)
       })
   }
-
-  // ───────────── A frame ─────────────
 
   function roles() {
     for (let i = 0; i < N; i++) {
@@ -654,14 +583,10 @@ function createRing(canvas: HTMLCanvasElement, options: RingOptions): Ring {
     }
   }
 
-  /**
-   * The front character plays its move (reduced or paused motion: holds
-   * still).
-   */
+  /** The front character plays its move (not with reduced or paused motion). */
   function playSelect() {
     const slot = slots[mod(Math.round(goal), N)]
     if (!slot.rig) return
-    selects++
     if (reducedMotion || still) return
     if (slot.rig.select) slot.rig.select()
     else slot.hopAt = clock
@@ -670,8 +595,8 @@ function createRing(canvas: HTMLCanvasElement, options: RingOptions): Ring {
 
   function animate(dt: number) {
     // Held still, the clock doesn't run (tick), so everyone keeps their pose.
-    const t = Number.isNaN(frozen) ? clock : frozen
-    const step = Number.isNaN(frozen) && !still ? dt : 0
+    const t = clock
+    const step = still ? 0 : dt
     for (const slot of slots) {
       if (slot.role === 'hidden' || !slot.rig) continue
       slot.rig.update(Math.max(0, t - slot.born), step)
@@ -747,15 +672,12 @@ function createRing(canvas: HTMLCanvasElement, options: RingOptions): Ring {
     camera.layers.set(0)
     camera.layers.enable(LAYER_LIT)
     renderer.render(scene, camera)
-    frames++
 
     if (!ready && slots[front].settled) {
       ready = true
       options.onReady()
     }
   }
-
-  // ───────────── Layout ─────────────
 
   function layout(
     w: number,
@@ -820,7 +742,6 @@ function createRing(canvas: HTMLCanvasElement, options: RingOptions): Ring {
   }
 
   return {
-    renderer,
     get p() {
       return p
     },
@@ -871,18 +792,6 @@ function createRing(canvas: HTMLCanvasElement, options: RingOptions): Ring {
     layout,
     boxes,
     playSelect,
-    freeze(t) {
-      frozen = t
-    },
-    state: () => ({ p, target: goal, front, loaded, frames, selects }),
-    sizes: () =>
-      slots.map((s, i) => ({
-        id: CHARACTER_IDS[i],
-        w: +s.size.x.toFixed(2),
-        h: +s.size.y.toFixed(2),
-        d: +s.size.z.toFixed(2),
-        scale: +s.scale.toFixed(3),
-      })),
     dispose() {
       if (dead) return
       dead = true
@@ -898,7 +807,7 @@ function createRing(canvas: HTMLCanvasElement, options: RingOptions): Ring {
       // The cut-outs share their textures with the rigs (freed above).
       for (const cut of cutouts.values()) cut.dispose()
       renderer.dispose()
-      // (A lost context has nothing left to give back.)
+      // A lost context has nothing left to free.
       if (!renderer.getContext().isContextLost()) renderer.forceContextLoss()
     },
   }
@@ -920,8 +829,8 @@ export function createSelectStage(
   let onScreen = true
   let lost = false
   /**
-   * Motion paused (the button next to the theme icon): no frame loop at all.
-   * Turns, drags, loads and resizes still draw, one frame each, straight away.
+   * Motion paused (the site's pause button): no frame loop. Turns, drags,
+   * loads and resizes still draw one frame each, straight away.
    */
   let paused = isMotionPaused()
   /** Something changed that the next frame should show (reduced motion). */
@@ -939,8 +848,6 @@ export function createSelectStage(
   })
   ring.still = paused
   host.appendChild(canvas)
-
-  // ───────────── Loop ─────────────
 
   function frameLoop(now: number) {
     raf = requestAnimationFrame(frameLoop)
@@ -983,8 +890,6 @@ export function createSelectStage(
     }
   }
 
-  // ───────────── Layout ─────────────
-
   function resize() {
     const w = host.clientWidth
     const h = host.clientHeight
@@ -1007,14 +912,11 @@ export function createSelectStage(
       h: fr.height,
     })
     pending = true
-    // Draw now, loop or not: resizing the canvas has just wiped it, and the
-    // loop's next frame comes after this one is painted, so a window that
-    // keeps changing size (the about select widening as the info hides)
-    // would otherwise show an empty scene all the way.
+    // Draw now, loop or not: resizing wiped the canvas and the loop's next
+    // frame lands after this paint, so a window that keeps resizing (the
+    // select widening as the info hides) would show an empty scene.
     ring.draw(0)
   }
-
-  // ───────────── Pointer: click a silhouette, drag ─────────────
 
   /** The character under the pointer, if any (the front one wins where they overlap). */
   function hit(clientX: number, clientY: number) {
@@ -1025,7 +927,6 @@ export function createSelectStage(
     const shown = ring.boxes()
     const inside = (b: ScreenBox) =>
       x >= b.x0 - pad && x <= b.x1 + pad && y >= b.y0 - pad && y <= b.y1 + pad
-    // The front character covers its neighbours where they overlap.
     return (
       shown.find((b) => b.role === 'lit' && inside(b)) ??
       shown.find((b) => b.role === 'silhouette' && inside(b)) ??
@@ -1033,6 +934,8 @@ export function createSelectStage(
     )
   }
 
+  // A drag spins the ring; a click turns to a neighbour or activates the
+  // front character.
   let press: {
     id: number
     x: number
@@ -1110,8 +1013,6 @@ export function createSelectStage(
   host.addEventListener('pointercancel', onCancel)
   host.addEventListener('pointerleave', onLeave)
 
-  // ───────────── Watchers ─────────────
-
   const resizeObserver = new ResizeObserver(resize)
   resizeObserver.observe(host)
   resizeObserver.observe(frame)
@@ -1149,31 +1050,6 @@ export function createSelectStage(
     if (paused && !lost) ring.settleNow()
   })
 
-  if (process.env.NODE_ENV !== 'production') {
-    window.__select = {
-      state: ring.state,
-      freeze: (t) => {
-        ring.freeze(t)
-        pending = true
-        if (!raf) ring.draw(0)
-      },
-      settle: () => ring.settleNow(),
-      select: () => stage.select(),
-      boxes: () => {
-        const r = canvas.getBoundingClientRect()
-        return ring.boxes().map((b) => ({
-          index: b.index,
-          role: b.role,
-          x: Math.round(r.left + b.x0),
-          y: Math.round(r.top + b.y0),
-          w: Math.round(b.x1 - b.x0),
-          h: Math.round(b.y1 - b.y0),
-        }))
-      },
-      sizes: ring.sizes,
-    }
-  }
-
   sync()
 
   const stage: SelectStage = {
@@ -1205,15 +1081,12 @@ export function createSelectStage(
       host.style.cursor = ''
       ring.dispose()
       canvas.remove()
-      if (window.__select) delete window.__select
     },
   }
   return stage
 }
 
-/* ───────────────────────── Embedded (offscreen) ───────────────────────── */
-
-export interface OffscreenSelectStageOptions {
+interface OffscreenSelectStageOptions {
   /** Render size in PS1 pixels. */
   width: number
   height: number

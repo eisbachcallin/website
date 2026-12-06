@@ -96,7 +96,7 @@ void main() {
   outColor = vec4(uInk * a, a);
 }`
 
-export interface DitherOptions {
+interface DitherOptions {
   canvas: HTMLCanvasElement
   /** How far the wall has travelled (view px); the backdrop drifts a little with it. */
   camera?: () => [number, number]
@@ -105,15 +105,13 @@ export interface DitherOptions {
 type Rgb = [number, number, number]
 
 /**
- * How the dots look in each theme, for every page that has the backdrop
- * (the wall, event pages, /about, /camp): the ink colour, this strong. Dark
- * paper swallows faint dots (screens crush their darkest greys), so at
- * night they're stronger to read about as subtly as by day.
+ * Dot opacity per theme, on every page with the backdrop. Screens crush their
+ * darkest greys, so dark mode needs stronger dots to look as subtle.
  */
 const STRENGTH = { light: 0.06, dark: 0.085 }
 
 /** The current theme's dots: ink (0..1 floats) and strength. */
-export function ditherTone(): { ink: Rgb; alpha: number } {
+function ditherTone(): { ink: Rgb; alpha: number } {
   const root = document.documentElement
   const [r = 0, g = 0, b = 0] = getComputedStyle(root)
     .getPropertyValue('--c-ink')
@@ -154,8 +152,8 @@ export class Dither {
   private resizeObserver: ResizeObserver
   private dprQuery: MediaQueryList | null = null
   /**
-   * Motion paused or reduced: one still frame, redrawn only when something
-   * changes (colours, size), and it doesn't follow the wall. Live.
+   * Motion paused or reduced (followed live): one still frame, redrawn only
+   * when colours or size change, and it doesn't follow the wall.
    */
   private still = !motionAllowed()
   private unsubscribeMotion: () => void

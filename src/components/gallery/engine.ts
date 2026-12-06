@@ -36,7 +36,7 @@ import { Spring } from './spring'
 import { TextureManager } from './textures'
 
 export type GalleryMode = 'grid' | 'row'
-export type GalleryItemKind = 'event' | 'about' | 'camp' | 'teaser'
+type GalleryItemKind = 'event' | 'about' | 'camp' | 'teaser'
 
 export interface GalleryItem {
   kind: GalleryItemKind
@@ -58,7 +58,7 @@ export interface GallerySnapshot {
   rowPos: number
 }
 
-export interface EngineCallbacks {
+interface EngineCallbacks {
   /** The poster nearest the centre changed. */
   onCenterChange?: (item: number) => void
   /** The mouse moved onto a poster (item) or off all posters (−1). */
@@ -86,13 +86,13 @@ export interface EngineCallbacks {
   onContextRestored?: () => void
 }
 
-export interface ActivateInfo {
+interface ActivateInfo {
   newTab: boolean
   rect: { x: number; y: number; w: number; h: number } | null
   src: string | null
 }
 
-export interface EngineOptions {
+interface EngineOptions {
   canvas: HTMLCanvasElement
   /** Receives pointer/wheel/keyboard input. */
   stage: HTMLElement
@@ -129,7 +129,7 @@ const S0_REDUCED = 1.17
  * corners of a laptop or a phone; on huge or ultra-wide screens it shows,
  * with the dithered backdrop around it.
  */
-const SPHERE_CELLS = 2.5 // the date row is wrapped round the very same ball
+const SPHERE_CELLS = 2.5 // the date row is wrapped round the same ball
 /** Reduced motion: a flatter ball, so posters swell and shrink less as they pass the centre. */
 const SPHERE_CELLS_REDUCED = 3.2
 const DIN = Math.SQRT2 // poster height / width (A-series)
@@ -152,7 +152,7 @@ const HIT_LIMIT = (RIM_FADE_START + RIM_FADE_END) / 2
 const STAGGER_MS = 20
 const STAGGER_MAX_MS = 380
 const INTRO_MAX_CELLS = 8
-const INTRO_ZETA = 0.69 // ~5% overshoot: a quarter of the old bounce
+const INTRO_ZETA = 0.69 // ~5% overshoot
 const GLITCH_S = 0.34 // how long a poster glitches while it pops in
 /** A clicked flyer's page that never came (a cancelled navigation): fade the wall back. */
 const DEPART_UNDO_MS = 8000
@@ -244,7 +244,6 @@ export class GalleryEngine {
   private textures: TextureManager
   private opts: EngineOptions
   private cb: EngineCallbacks
-  private items: GalleryItem[]
   private n: number
 
   // Orders
@@ -343,7 +342,7 @@ export class GalleryEngine {
   /** Things floating over the wall that markers keep clear of (see OBSTACLES). */
   private obstacles: HTMLElement[] = []
   private obstaclesAt = 0
-  /** The flyer the row was centred on when we left the grid. */
+  /** The flyer the row was centred on when the grid was left. */
   private rowEntryFocus = -1
   private interacted = false
 
@@ -393,7 +392,6 @@ export class GalleryEngine {
     this.reduced = opts.reducedMotion
     this.still = opts.reducedMotion || !motionAllowed()
     this.introHeld = !!opts.holdIntro && !opts.reducedMotion
-    this.items = opts.items
     this.n = opts.items.length
 
     // The lattice shape is fixed (poster ratio + gap), so the stride can be
@@ -479,9 +477,6 @@ export class GalleryEngine {
     this.unsubscribeMotion = subscribeMotion(this.onMotion)
     this.scheduleBlink()
     this.wake()
-    if (process.env.NODE_ENV === 'development') {
-      ;(window as unknown as { __gallery?: GalleryEngine }).__gallery = this
-    }
   }
 
   /* ───────────────────────────── Public API ───────────────────────────── */
@@ -530,14 +525,12 @@ export class GalleryEngine {
   }
 
   /**
-   * Tells `onChange` how far an item is from the middle of the wall: from
-   * the camera to its nearest copy on the grid, in cells (a poster and its
-   * gap across, a row down: the centre poster's neighbours are 1 and 1.12
-   * away), on screen or not. On the way back from the date row, where it
-   * will land; in the date row and on the way there, Infinity (only flyers
-   * are in the row). Reported from the frame loop when it changes: at most
-   * once a frame while the wall moves, never while it rests. Starts with
-   * the next frame; returns the unsubscribe.
+   * Tells `onChange` how far an item is from the middle of the wall: from the
+   * camera to its nearest grid copy, in cells (see copyDistance), on screen or
+   * not. On the way back from the date row, where it will land; in the row and
+   * on the way there, Infinity. Reported from the frame loop when it changes,
+   * so never while the wall rests. Starts with the next frame; returns the
+   * unsubscribe.
    */
   watchDistance(item: number, onChange: (cells: number) => void): () => void {
     const watch = { item, onChange, cells: Infinity }
@@ -575,11 +568,10 @@ export class GalleryEngine {
   }
 
   /**
-   * The page of the poster just opened is on its way: the rest of the wall
-   * (and the markers) fade back into the paper, leaving that one poster, so
-   * the page swap doesn't wipe a full wall in one frame, and the event page
-   * flies the poster on from where it is. Undone if the page never comes, or
-   * as soon as the wall is touched again.
+   * The opened poster's page is on its way: the rest of the wall and the
+   * markers fade out, leaving that poster for the event page to fly on from,
+   * so the page swap doesn't wipe a full wall in one frame. Undone if the page
+   * never comes or the wall is touched again.
    */
   depart() {
     if (!this.activeKey) return
@@ -697,14 +689,10 @@ export class GalleryEngine {
   /**
    * Outlines of the posters visible at rest, in viewport pixels, wrapped round
    * the ball (16 points each; past the rim they stay on it), nearest the
-   * centre first. The logo intro draws its neon outlines on these, right
-   * where the posters are about to pop in.
+   * centre first, with each poster's distance from the centre in cells. The
+   * logo intro draws its neon outlines on these, right where the posters are
+   * about to pop in.
    */
-  quads(): { pts: [number, number][]; d: number }[] {
-    return this.outlines().map(({ pts, d }) => ({ pts, d }))
-  }
-
-  /** quads(), plus each poster's distance from the centre in cells. */
   private outlines() {
     const row = this.phase === 'row'
     const tiles = row ? this.rowTiles(1) : this.gridTiles(1, true)
@@ -755,7 +743,7 @@ export class GalleryEngine {
 
   /**
    * What the logo intro draws its poster outlines on: the outlines as
-   * quads() gives them, plus when each one starts to pop in after the intro
+   * outlines() gives them, plus when each one starts to pop in after the intro
    * lets go (ms), the lens centre and the on-screen cell size there.
    */
   guides(): {
@@ -841,8 +829,8 @@ export class GalleryEngine {
   }
 
   private onResize = () => {
-    // Being torn down (a client-side navigation detaches the stage before our
-    // cleanup runs): a zero-size measurement would wreck the saved position.
+    // A client-side navigation detaches the stage before the cleanup runs; a
+    // zero-size measurement then would wreck the saved position.
     const r = this.opts.stage.getBoundingClientRect()
     if (!this.opts.stage.isConnected || r.width === 0 || r.height === 0) return
     this.measure()
@@ -896,10 +884,9 @@ export class GalleryEngine {
     this.lat = { n: this.n, stride: this.stride, cw, ch, shear: cw / 2 }
 
     // Row: the centre poster takes most of the free height (or width on
-    // phones). It is wrapped round the same ball as the grid (it should look
-    // like the same ball on screen), so the row's bigger posters curve more.
-    // Its width in view px is what it always was; its top and bottom edge
-    // are solved onto the ball (as the grid's) so it is centreH tall on screen.
+    // phones). It's wrapped round the same ball as the grid, so the row's
+    // bigger posters curve more; its top and bottom edges are solved onto the
+    // ball (as the grid's) so it is centreH tall on screen.
     const freeH = 2 * Math.min(this.cy, this.H - this.cy)
     const centreH = Math.min(freeH * 0.8, this.W * 0.7 * DIN)
     this.rowW = centreH / s / DIN
@@ -981,7 +968,7 @@ export class GalleryEngine {
     }
     this.rowX.set(k * this.rowCW)
     if (this.phase === 'row') centre = this.rowItems[k]
-    // The poster we land on is there from the first frame; the rest pop in.
+    // The poster landed on is there from the first frame; the rest pop in.
     this.intro[centre].set(1)
     this.rowRaw = this.rowX.value
     this.prevCam = this.camPos()
@@ -1206,7 +1193,7 @@ export class GalleryEngine {
       const newTab = d.button === 1 || d.mods
       if (d.hit.item === this.teaser && !newTab) this.spinEyes()
       this.activate(d.hit.item, d.hit.key, newTab)
-      // (Unless leaving for its page: then the wall holds still.)
+      // Settle, unless leaving for its page: then the wall holds still.
       if (this.departAmt.target === 0) this.snapNearest(0, 0, 'soft')
     } else {
       const [vx, vy] = this.tracker.velocity(e.timeStamp)
@@ -1257,8 +1244,7 @@ export class GalleryEngine {
       this.camY.set(this.camY.value + dy / k)
     }
     this.setHover(null)
-    // Scrolling is free; only once the scrolling stops do we ease (gently,
-    // no bounce) onto the nearest poster.
+    // Scrolling is free; once it stops, ease gently onto the nearest poster.
     this.clearWheelTimer()
     this.wheelTimer = setTimeout(() => {
       this.wheelTimer = null
@@ -1552,7 +1538,6 @@ export class GalleryEngine {
     let ty = 0
     const now = performance.now()
     if (now < this.spinUntil) {
-      // Round and round they go.
       const a = ((this.spinUntil - now) / 900) * Math.PI * 4
       tx = Math.cos(a)
       ty = Math.sin(a)
@@ -1636,8 +1621,8 @@ export class GalleryEngine {
         gridCam: [this.lastGridCam[0], this.lastGridCam[1]] as [number, number],
       }
     }
-    // Back from the row without having moved: land exactly where we left,
-    // even if that was an about/camp tile next to this flyer.
+    // Back from the row without having moved: land exactly where the grid was
+    // left, even if that was an about/camp tile next to this flyer.
     if (focus === this.rowEntryFocus) {
       return {
         rowX: this.rowX.value,
@@ -1755,7 +1740,7 @@ export class GalleryEngine {
     const b = f.to
     const x = a.x + (b.x - a.x) * t
     const y = a.y + (b.y - a.y) * t
-    // A little hop sideways, and a squeeze mid-flight: bubbles, not boxes.
+    // A little hop sideways, and a squeeze mid-flight.
     const dx = b.x - a.x
     const dy = b.y - a.y
     const len = Math.hypot(dx, dy) || 1
@@ -2146,8 +2131,8 @@ export class GalleryEngine {
       : this.H - 130
     const top = 76 // below the floating header
     const bottom = Math.min(this.H, controlsTop) - 10
-    // Look again now and then: some come and go (the buddy, picked on /about,
-    // can be dismissed, and shows up after the wall).
+    // Rescan now and then: some come and go (the buddy can be dismissed, and
+    // mounts after the wall).
     if (
       performance.now() - this.obstaclesAt > OBSTACLE_RESCAN_MS ||
       this.obstacles.some((el) => !el.isConnected)

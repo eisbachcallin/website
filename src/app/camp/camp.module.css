@@ -1,11 +1,9 @@
 /*
- * /camp, set like the about page: the photos on the left, the text on the
- * right as an info column (same place, same width as the about page's, so
- * switching tabs keeps the title where it was). "Hide info" slides the text
- * away (layout/InfoPanel.tsx) and the photos grow into the room, gliding to
- * the middle of the screen. Phones (and portrait tablets): the text first,
- * so the thanks and the email are on the first screen, then the photos in
- * two columns.
+ * /camp, set like the about page: the photos on the left, the info column
+ * on the right (same place and width as the about page's, so switching tabs
+ * keeps the title still). "Hide info" (layout/InfoPanel.tsx) lets the photos
+ * grow into the room. Phones and portrait tablets: the text first, then the
+ * photos in two columns.
  *
  * The photos come in four runs of three that add up to the same height
  * (page.tsx), so the columns end together: four side by side on a laptop,
@@ -38,8 +36,7 @@
   gap: var(--gx);
 }
 
-/* No frame, like the flyers: their resting shadow on the wall
-   (renderer.ts) sets each photo off the paper. */
+/* The flyers' resting shadow on the wall (renderer.ts). */
 .photo {
   --rest-shade: 0.42;
   display: block;

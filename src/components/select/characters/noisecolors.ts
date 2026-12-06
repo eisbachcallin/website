@@ -85,7 +85,6 @@ function mixPose(a: ArmPose, b: ArmPose, k: number): ArmPose {
 const factory: CharacterFactory = ({ reducedMotion }) => {
   const root = new Group()
 
-  // ---- palette -----------------------------------------------------------
   const mat = {
     furA: ps1Material({ color: 0x86849a }),
     furB: ps1Material({ color: 0xaaa3a6 }),
@@ -108,7 +107,7 @@ const factory: CharacterFactory = ({ reducedMotion }) => {
     star: ps1Unlit({ color: 0xfff27a }),
   }
 
-  // ---- shared geometry -----------------------------------------------------
+  // Shared by both rats.
   const geo = {
     foot: new BoxGeometry(0.09, 0.05, 0.21),
     leg: new CylinderGeometry(0.06, 0.05, 0.16, 5, 1, true),
@@ -309,7 +308,6 @@ const factory: CharacterFactory = ({ reducedMotion }) => {
   })
   const rats = [ratA, ratB]
 
-  // ---- ghetto blaster -------------------------------------------------------
   const blaster = new Group()
   blaster.position.set(0, 0, 0.12)
   root.add(blaster)
@@ -417,7 +415,6 @@ const factory: CharacterFactory = ({ reducedMotion }) => {
   star.userData.noSilhouette = true
   star.visible = false
 
-  // ---- poses ------------------------------------------------------------------
   // Rat A: arms folded, too cool. Rat B: outer fist pumping, inner hand on hip.
   const folded: ArmPose = { sx: -0.7, sy: -1.0, sz: 0.45, ex: -1.0, ez: 0 }
   const foldedLow: ArmPose = { sx: -0.65, sy: -1.05, sz: 0.45, ex: -0.9, ez: 0 }

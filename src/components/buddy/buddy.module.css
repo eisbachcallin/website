@@ -43,13 +43,10 @@
   }
 }
 
-/* /about on a split screen (layout/InfoPanel.tsx SPLIT): the info column
-   has the right, the Urgent window the bottom of the middle. Until it's
-   dragged, the buddy stands in the strip down the left edge, under the
-   desktop icons (one column of four: down to 384px; see
-   desktop.module.css), level with the select's middle where there's room
-   (desktop.module.css --sel-t and --sel-h), and above the display buttons
-   in the corner. */
+/* /about on a split screen (layout/InfoPanel.tsx SPLIT): until dragged, the
+   buddy stands in the left strip under the desktop icons (one column of
+   four reaches 384px), level with the select's middle where there's room
+   (desktop.module.css --sel-t / --sel-h), above the display buttons. */
 @media (min-width: 768px) and (min-aspect-ratio: 4/5) {
   :global(body:has([data-about-desktop])) .buddy {
     left: calc(env(safe-area-inset-left) + 4px);

@@ -1,5 +1,3 @@
-import clsx from 'clsx'
-
 /** A 1-bit bitmap ('#' = ink) as one SVG path of unit squares. */
 function bitmap(rows: string[]) {
   let d = ''
@@ -83,15 +81,9 @@ const GLYPHS = {
   ]),
 }
 
-export type GlyphName = keyof typeof GLYPHS
+type GlyphName = keyof typeof GLYPHS
 
-export function Glyph({
-  name,
-  className,
-}: {
-  name: GlyphName
-  className?: string
-}) {
+export function Glyph({ name }: { name: GlyphName }) {
   const g = GLYPHS[name]
   return (
     <svg
@@ -100,7 +92,7 @@ export function Glyph({
       width={g.w}
       height={g.h}
       shapeRendering='crispEdges'
-      className={clsx('block fill-current', className)}
+      className='block fill-current'
     >
       <path d={g.d} />
     </svg>
