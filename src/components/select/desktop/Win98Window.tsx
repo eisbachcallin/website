@@ -53,6 +53,11 @@ export interface Win98WindowProps {
   onActivate?(): void
   /** A mouse (or a hovering pen) came over the window, or left it. */
   onHover?(over: boolean): void
+  /**
+   * Keyboard focus came into the window (the keyboard's hover), or left it
+   * (or a click moved it inside).
+   */
+  onKeyboardFocus?(within: boolean): void
   className?: string
   bodyClassName?: string
   style?: CSSProperties
@@ -64,7 +69,7 @@ export interface Win98WindowProps {
  * bar, _ □ × buttons. Drag it by the title bar (mouse, pen or touch); the
  * title bar can't leave the screen. Double-click the title to maximise.
  * Position, size and stacking are the caller's (CSS vars --x / --y are set
- * here once it has been dragged).
+ * here once it has been dragged; data-dragging while it moves).
  */
 export default function Win98Window({
   title,
@@ -80,6 +85,7 @@ export default function Win98Window({
   onClose,
   onActivate,
   onHover,
+  onKeyboardFocus,
   className,
   bodyClassName,
   style,
@@ -93,6 +99,7 @@ export default function Win98Window({
     x0: number
     y0: number
     at: WindowPlace
+    moved: boolean
   } | null>(null)
 
   // The screen got smaller: keep the title bar on it.
@@ -114,6 +121,8 @@ export default function Win98Window({
     if ((e.target as Element).closest('button')) return
     const el = ref.current
     if (!el) return
+    // Where it is on screen, even while CSS moves it along (a
+    // transition): the drag takes it from there.
     const r = el.getBoundingClientRect()
     drag.current = {
       id: e.pointerId,
@@ -122,12 +131,12 @@ export default function Win98Window({
       x0: r.left,
       y0: r.top,
       at: { x: r.left, y: r.top },
+      moved: false,
     }
     e.preventDefault()
     try {
       e.currentTarget.setPointerCapture(e.pointerId)
     } catch {}
-    el.setAttribute('data-dragging', '')
   }
 
   function onPointerMove(e: PointerEvent<HTMLDivElement>) {
@@ -141,14 +150,26 @@ export default function Win98Window({
     )
     el.style.setProperty('--x', `${d.at.x}px`)
     el.style.setProperty('--y', `${d.at.y}px`)
+    // Only once it really moves: a plain click on the title bar leaves a
+    // window where CSS has it.
+    if (!d.moved) {
+      d.moved = true
+      el.setAttribute('data-dragging', '')
+    }
   }
 
   function onPointerEnd(e: PointerEvent<HTMLDivElement>) {
     const d = drag.current
     if (!d || e.pointerId !== d.id) return
     drag.current = null
-    ref.current?.removeAttribute('data-dragging')
+    const el = ref.current
+    el?.removeAttribute('data-dragging')
     if (d.at.x !== d.x0 || d.at.y !== d.y0) onPlace?.(d.at)
+    else if (d.moved && !place) {
+      // Put back where it started: CSS places it again.
+      el?.style.removeProperty('--x')
+      el?.style.removeProperty('--y')
+    }
   }
 
   return (
@@ -172,6 +193,16 @@ export default function Win98Window({
         onHover &&
         ((e) => {
           if (e.pointerType !== 'touch') onHover(false)
+        })
+      }
+      onFocus={
+        onKeyboardFocus &&
+        ((e) => onKeyboardFocus(e.target.matches(':focus-visible')))
+      }
+      onBlur={
+        onKeyboardFocus &&
+        ((e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) onKeyboardFocus(false)
         })
       }
       className={clsx(styles.chrome, styles.window, className)}

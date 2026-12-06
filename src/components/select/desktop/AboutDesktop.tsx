@@ -1,6 +1,7 @@
 'use client'
 
 import { OPEN_RESIDENTS } from '@/components/buddy/store'
+import { SPLIT } from '@/components/layout/InfoPanel'
 import type { Resident } from '@/config/residents'
 import { RAVE_TRACK, play, stop } from '@/lib/audio'
 import clsx from 'clsx'
@@ -33,8 +34,10 @@ interface WinState {
 type Wins = Record<WinId, WinState>
 
 const KEY = 'ec-about-windows'
-/** Draggable windows from here on; below, one column in the page. */
-const DESKTOP = '(min-width: 768px)'
+/** Draggable windows on a split screen; below, one column in the page. */
+const DESKTOP = SPLIT
+/** No hover (touch screens): the rave window plays on a tap instead. */
+const TOUCH = '(hover: none)'
 const INITIAL: Wins = { select: {}, urgent: {} }
 
 // The windows' state, remembered for the session (in memory if storage is
@@ -75,11 +78,16 @@ function subscribeWins(onChange: () => void) {
   }
 }
 
-function subscribeDesktop(onChange: () => void) {
-  const media = window.matchMedia(DESKTOP)
-  media.addEventListener('change', onChange)
-  return () => media.removeEventListener('change', onChange)
+function subscribeMedia(query: string) {
+  return (onChange: () => void) => {
+    const media = window.matchMedia(query)
+    media.addEventListener('change', onChange)
+    return () => media.removeEventListener('change', onChange)
+  }
 }
+
+const subscribeDesktop = subscribeMedia(DESKTOP)
+const subscribeTouch = subscribeMedia(TOUCH)
 
 const ARROWS: Record<string, [number, number]> = {
   ArrowLeft: [-1, 0],
@@ -120,18 +128,19 @@ function onIconsKeyDown(e: KeyboardEvent<HTMLElement>) {
 
 /**
  * The Urgent window's music (the 'rave' channel, src/lib/audio.ts): it plays
- * while a mouse is over the window, and from a click (or tap, or Enter) on
- * "I WANT TO RAVE!" until the next one, until the window is closed or
+ * while a mouse is over the window (or keyboard focus is in it, the same
+ * thing for the keyboard) and fades when it leaves; clicking does nothing.
+ * Touch screens have no hover: there a tap on "I WANT TO RAVE!" plays it
+ * until the next tap. Either way it ends when the window is closed or
  * rolled up, or the visitor leaves /about. The buddy's loop dips meanwhile;
  * the select's music (the front resident's track) goes quiet, then returns.
  */
-function useRaveMusic(open: boolean) {
+function useRaveMusic(open: boolean, touch: boolean) {
   const [hover, setHover] = useState(false)
-  /** Clicked on: keeps playing without the mouse. */
-  const [latched, setLatched] = useState(false)
-  /** Clicked off with the mouse still over it: quiet until it leaves. */
-  const [hushed, setHushed] = useState(false)
-  const on = open && (latched || (hover && !hushed))
+  const [focus, setFocus] = useState(false)
+  /** Touch screens: tapped on, until the next tap. */
+  const [tapped, setTapped] = useState(false)
+  const on = open && (touch ? tapped : hover || focus)
 
   useEffect(() => {
     if (on) play('rave', RAVE_TRACK, { volume: 1 })
@@ -142,25 +151,19 @@ function useRaveMusic(open: boolean) {
 
   return {
     on,
-    latched,
-    onHover(over: boolean) {
-      setHover(over)
-      if (!over) setHushed(false)
-    },
+    tapped,
+    onHover: setHover,
+    onKeyboardFocus: setFocus,
     toggle() {
-      if (latched) {
-        setLatched(false)
-        setHushed(hover)
-      } else {
-        setLatched(true)
-        setHushed(false)
-      }
+      setTapped((t) => !t)
     },
-    /** Closed or rolled up: it ends here (and a closed window has no mouse over it). */
+    /** Closed or rolled up: it ends here (and a closed window has no mouse or focus in it). */
     reset(closed: boolean) {
-      setLatched(false)
-      setHushed(false)
-      if (closed) setHover(false)
+      setTapped(false)
+      if (closed) {
+        setHover(false)
+        setFocus(false)
+      }
     },
   }
 }
@@ -198,6 +201,11 @@ export default function AboutDesktop({ residents }: { residents: Resident[] }) {
     () => window.matchMedia(DESKTOP).matches,
     () => false,
   )
+  const touch = useSyncExternalStore(
+    subscribeTouch,
+    () => window.matchMedia(TOUCH).matches,
+    () => false,
+  )
   // Stacking order, last on top. The Urgent note starts on top, like on the flyer.
   const [order, setOrder] = useState<WinId[]>(['select', 'urgent'])
   const residentsIcon = useRef<HTMLButtonElement>(null)
@@ -221,7 +229,7 @@ export default function AboutDesktop({ residents }: { residents: Resident[] }) {
 
   const select = state.select
   const urgent = state.urgent
-  const rave = useRaveMusic(!urgent.closed && !urgent.min)
+  const rave = useRaveMusic(!urgent.closed && !urgent.min, touch)
 
   /** An icon opens its window: back from closed or rolled up, in front, focused. */
   const openWin = useCallback(
@@ -389,33 +397,40 @@ export default function AboutDesktop({ residents }: { residents: Resident[] }) {
           }}
           onActivate={() => front('urgent')}
           onHover={rave.onHover}
+          onKeyboardFocus={rave.onKeyboardFocus}
           className={styles.urgentWin}
           style={{ zIndex: z('urgent') }}
         >
-          {/* Music while the mouse is over the window; a click (a tap on
-              phones) keeps it on until the next click (useRaveMusic). The
-              text blinks, like on the flyer (not while motion is paused:
-              the pause button is how to stop it, and it silences the music
-              too). */}
-          <button
-            type='button'
-            aria-pressed={rave.latched}
-            title={
-              rave.latched
-                ? 'Click to stop the music'
-                : 'Click to keep the music playing'
-            }
-            onClick={rave.toggle}
-            data-hover-music=''
-            data-playing={rave.on || undefined}
-            className={clsx(styles.checker, styles.raveButton)}
-          >
-            <span className={styles.rave}>
-              <span className={styles.raveText}>I WANT TO RAVE!</span>
-            </span>
-          </button>
+          {/* Music while the mouse is over the window (useRaveMusic); on a
+              touch screen a tap plays it until the next tap, so there it's
+              a toggle button. The text blinks, like on the flyer (not while
+              motion is paused: the pause button is how to stop it, and it
+              silences the music too). */}
+          {touch ? (
+            <button
+              type='button'
+              aria-pressed={rave.tapped}
+              onClick={rave.toggle}
+              data-playing={rave.on || undefined}
+              className={clsx(styles.checker, styles.raveButton)}
+            >
+              <RaveText />
+            </button>
+          ) : (
+            <div data-playing={rave.on || undefined} className={styles.checker}>
+              <RaveText />
+            </div>
+          )}
         </Win98Window>
       )}
     </div>
+  )
+}
+
+function RaveText() {
+  return (
+    <span className={styles.rave}>
+      <span className={styles.raveText}>I WANT TO RAVE!</span>
+    </span>
   )
 }

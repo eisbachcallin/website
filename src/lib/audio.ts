@@ -18,7 +18,8 @@ import { useSyncExternalStore } from 'react'
  *   (components/buddy/Buddy.tsx; it has its own mute, see setBuddyMuted).
  * - 'tile':  the homepage's About tile (setTileMusic). Silent while a buddy
  *   is selected: then the buddy's loop plays instead.
- * - 'rave':  the "I WANT TO RAVE!" window on /about (hover or click).
+ * - 'rave':  the "I WANT TO RAVE!" window on /about (while hovered; a tap
+ *   on touch screens).
  * - 'page':  a page's own music, free for one page at a time.
  * 'rave' and 'page' are foreground: while one plays, 'buddy' and 'tile'
  * dip (ducking) and come back after. When the foreground plays the very

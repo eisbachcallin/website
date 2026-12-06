@@ -1,8 +1,11 @@
 /*
- * /camp, set like the about page: the text column on the left (same place,
- * same width, so switching tabs keeps the title where it was), the photos on
- * the rest of the screen. Phones: the text first, so the thanks and the
- * email are on the first screen, then the photos in two columns.
+ * /camp, set like the about page: the photos on the left, the text on the
+ * right as an info column (same place, same width as the about page's, so
+ * switching tabs keeps the title where it was). "Hide info" slides the text
+ * away (layout/InfoPanel.tsx) and the photos grow into the room, gliding to
+ * the middle of the screen. Phones (and portrait tablets): the text first,
+ * so the thanks and the email are on the first screen, then the photos in
+ * two columns.
  *
  * The photos come in four runs of three that add up to the same height
  * (page.tsx), so the columns end together: four side by side on a laptop,
@@ -50,7 +53,7 @@
   --rest-shade: 0.75;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 768px) and (min-aspect-ratio: 4/5) {
   .camp {
     /* The about page's numbers (desktop.module.css). */
     --top: 72px;
@@ -58,54 +61,85 @@
     --pad: clamp(16px, 2.6vw, 40px);
     --gap: clamp(20px, 2.5vw, 44px);
     --text-w: clamp(290px, 30vw, 28rem);
-    display: grid;
-    grid-template-columns: var(--text-w) minmax(0, 1fr);
-    column-gap: var(--gap);
-    min-height: 100dvh;
-    padding: 0 var(--pad);
-  }
-
-  /* Stays in view while the photos scroll (when they do), vertically
-     centred like the about page's column. At the bottom, room for the round
-     display buttons fixed in the bottom-left corner (pause and theme). */
-  .text {
-    position: sticky;
-    top: 0;
+    /* Clear of the round display buttons stacked in the bottom-left
+       corner (Header.tsx: 40px wide, 1.25rem in). */
+    --rail: calc(max(1.25rem, env(safe-area-inset-left)) + 40px + 1rem);
     display: flex;
     flex-direction: column;
-    height: 100dvh;
+    justify-content: center;
+    min-height: 100dvh;
+    /* The photos' room: from the rail to the text column's gap. With the
+       text hidden, as much on the right as on the left. */
+    padding: var(--top) calc(var(--pad) + var(--text-w) + var(--gap))
+      var(--bottom) var(--rail);
+  }
+
+  .camp[data-info='hidden'] {
+    padding-right: var(--rail);
+  }
+
+  /* The info hidden or back (data-info-moving: InfoPanel.tsx): the photos
+     grow or shrink on the event poster's spring; a resized screen just
+     reflows. */
+  .camp[data-info-moving] {
+    transition: padding-right 0.75s var(--info-spring);
+  }
+
+  /* The info column, placed like the event page's and the about page's:
+     a little wider than the text, so focus rings and the scrollbar fit;
+     vertically centred, but still scrolling from the top when it's long.
+     It stays in view while the photos scroll (when they do). */
+  .text {
+    position: fixed;
+    top: var(--top);
+    bottom: var(--bottom);
+    right: calc(var(--pad) - 12px);
+    width: calc(var(--text-w) + 24px);
     max-width: none;
     margin: 0;
-    padding: calc(var(--top) + 4px) 0
-      calc(max(0.875rem, env(safe-area-inset-bottom)) + 6.25rem);
+    display: flex;
+    flex-direction: column;
+    padding: 1.5rem 12px;
     overflow-y: auto;
+    overscroll-behavior: contain;
     scrollbar-width: thin;
+    mask-image: linear-gradient(
+      transparent,
+      #000 1.25rem,
+      #000 calc(100% - 1.25rem),
+      transparent
+    );
   }
 
   .textInner {
+    width: 100%;
     margin-block: auto;
   }
 
   .photos {
-    align-self: center;
-    margin: 0;
-    padding: var(--top) 0 var(--bottom);
+    width: 100%;
+    margin: 0 auto;
   }
 }
 
 /* Four columns, as large as fit on one screen: a run is about 3.01 times
    as tall as it is wide. */
-@media (min-width: 1024px) {
+@media (min-width: 1024px) and (min-aspect-ratio: 4/5) {
   .photos {
     --avail: calc(100dvh - var(--top) - var(--bottom));
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    width: 100%;
     max-width: calc((var(--avail) - 2 * var(--gx)) * 4 / 3.02 + 3 * var(--gx));
-    justify-self: center;
   }
 
   /* Each run is a column of its own. */
   .pair {
     display: contents;
+  }
+}
+
+/* The photos just move. */
+@media (prefers-reduced-motion: reduce) {
+  .camp[data-info-moving] {
+    transition: none;
   }
 }

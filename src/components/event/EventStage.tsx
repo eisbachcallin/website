@@ -16,60 +16,63 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type CSSProperties,
   type MouseEvent,
   type ReactNode,
 } from 'react'
 import { displayFont } from '@/components/layout/displayFont'
+import {
+  frameClass,
+  infoColumnAttrs,
+  InfoControls,
+  infoFrameAttrs,
+  InfoScript,
+  InfoToggle,
+  InlineScript,
+  panelClass,
+  useInfoPanel,
+} from '@/components/layout/InfoPanel'
 import DitherBackdrop from './DitherBackdrop'
 import styles from './EventStage.module.css'
 import InteractiveFlyer from './InteractiveFlyer'
 import { landFlight, type Landing } from './landFlight'
 
+/** Hidden or shown info, remembered for the session across event pages. */
 const INFO_KEY = 'ec-event-info'
+
 /**
- * Split screen from here on; below it (phones, portrait tablets) it's one
- * simple scrolling column. Same query in EventStage.module.css and in the
- * Tailwind variants below.
+ * How much bigger the poster may be in the middle (--grow, 1 to 2): the
+ * centred poster's width (the probe's) over its width beside the info.
+ * `now`: without the poster's transition (the first time). Self-contained:
+ * GROW_SCRIPT runs it as it is.
  */
-const DESKTOP = '(min-width: 768px) and (min-aspect-ratio: 4/5)'
-
-// Hidden or shown info, remembered for the session across event pages.
-let infoHidden: boolean | null = null
-const infoListeners = new Set<() => void>()
-
-function readInfoHidden() {
-  if (infoHidden === null) {
-    try {
-      infoHidden = sessionStorage.getItem(INFO_KEY) === 'hidden'
-    } catch {
-      infoHidden = false
-    }
-  }
-  return infoHidden
-}
-
-function setInfoHidden(hidden: boolean) {
-  infoHidden = hidden
-  try {
-    sessionStorage.setItem(INFO_KEY, hidden ? 'hidden' : 'shown')
-  } catch {}
-  infoListeners.forEach((listener) => listener())
-}
-
-function subscribeInfo(listener: () => void) {
-  infoListeners.add(listener)
-  return () => {
-    infoListeners.delete(listener)
+function setGrow(
+  stage: HTMLElement,
+  probe: HTMLElement,
+  poster: HTMLElement,
+  now?: boolean,
+) {
+  const grow =
+    poster.offsetWidth && probe.offsetWidth
+      ? Math.min(2, Math.max(1, probe.offsetWidth / poster.offsetWidth))
+      : 1
+  if (now) poster.style.transition = 'none'
+  stage.style.setProperty('--grow', grow.toFixed(4))
+  if (now) {
+    // Applied with no transition (a call a minifier keeps forces the style
+    // update), then the poster is back to its CSS.
+    poster.getBoundingClientRect()
+    poster.style.transition = ''
   }
 }
 
-function subscribeDesktop(listener: () => void) {
-  const query = matchMedia(DESKTOP)
-  query.addEventListener('change', listener)
-  return () => query.removeEventListener('change', listener)
-}
+/**
+ * Right after the poster (probe, poster, script): a full page load measures
+ * --grow while the HTML is parsed, so a poster that starts in the middle
+ * (the info hidden earlier, InfoScript) has its size at the first paint, not
+ * once React arrives.
+ */
+const GROW_SCRIPT = `try{var p=document.currentScript.previousElementSibling;(${setGrow})(p.parentElement,p.previousElementSibling,p,true)}catch(e){}`
 
 /** Typing somewhere, Escape belongs to that field. */
 const isField = (el: EventTarget | null) =>
@@ -121,17 +124,23 @@ export default function EventStage({
     const f = takeFlight(slug)
     return f && motionAllowed() ? f : null
   })
-  const hidden = useSyncExternalStore(
-    subscribeInfo,
-    readInfoHidden,
-    () => false,
-  )
-  const desktop = useSyncExternalStore(
-    subscribeDesktop,
-    () => matchMedia(DESKTOP).matches,
-    () => false,
-  )
-  const collapsed = hidden && desktop
+  // Split screen (InfoPanel.tsx SPLIT): the info beside the poster.
+  const { hidden, collapsed, setHidden } = useInfoPanel(INFO_KEY)
+
+  // How much bigger the poster gets when it moves to the middle (setGrow).
+  // Before the flight below (it lands on the poster's box), and the first
+  // time at once: a poster already in the middle (the info hidden earlier)
+  // is at its size from the start, not growing into it.
+  useLayoutEffect(() => {
+    const stage = stageRef.current
+    const poster = posterRef.current
+    const probe = probeRef.current
+    if (!stage || !poster || !probe) return
+    setGrow(stage, probe, poster, true)
+    const observer = new ResizeObserver(() => setGrow(stage, probe, poster))
+    observer.observe(stage)
+    return () => observer.disconnect()
+  }, [])
 
   // The flyer flies in from the wall: set up before the first paint, so the
   // first frame already shows it on its tile.
@@ -160,25 +169,6 @@ export default function EventStage({
     }
   }, [flight])
 
-  // How much bigger the poster gets when it moves to the middle.
-  useLayoutEffect(() => {
-    const stage = stageRef.current
-    const poster = posterRef.current
-    const probe = probeRef.current
-    if (!stage || !poster || !probe) return
-    const measure = () => {
-      const grow =
-        poster.offsetWidth && probe.offsetWidth
-          ? Math.min(2, Math.max(1, probe.offsetWidth / poster.offsetWidth))
-          : 1
-      stage.style.setProperty('--grow', grow.toFixed(4))
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(stage)
-    return () => observer.disconnect()
-  }, [])
-
   const close = useCallback(() => {
     // Back keeps the wall where the visitor left it; otherwise open it anew.
     if (cameFromWall()) router.back()
@@ -200,7 +190,7 @@ export default function EventStage({
   function toggleInfo() {
     // Still flying in? Land now, the poster is about to move anyway.
     landing.current?.cancel()
-    setInfoHidden(!hidden)
+    setHidden(!hidden)
   }
 
   function onCloseClick(e: MouseEvent<HTMLAnchorElement>) {
@@ -216,46 +206,12 @@ export default function EventStage({
       <DitherBackdrop instant={!!flight} />
 
       {/* First in the tab order after the header: hide the info, close. */}
-      <div
-        className={clsx(
-          styles.controlsEnter,
-          // On the header's row, level with the logo and the bar: even at
-          // 320px the bar leaves the × its own 44px with air on both sides.
-          'fixed right-[max(0.75rem,env(safe-area-inset-right))] top-[max(13px,env(safe-area-inset-top))] z-40 flex items-center gap-2 sm:right-[max(1.25rem,env(safe-area-inset-right))]',
-        )}
-      >
-        <button
-          type='button'
-          onClick={toggleInfo}
-          aria-expanded={!hidden}
-          aria-controls='event-info'
-          className='glass hidden h-11 cursor-pointer items-center gap-2 rounded-full border border-ink/10 pl-3.5 pr-4 text-[13px] font-medium text-ink shadow-[0_8px_30px_-12px_rgb(0_0_0/0.3)] transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent [@media(min-width:768px)_and_(min-aspect-ratio:4/5)]:inline-flex'
-        >
-          <svg
-            viewBox='0 0 20 20'
-            aria-hidden
-            className='size-[18px]'
-            fill='none'
-            stroke='currentColor'
-            strokeWidth='1.6'
-            strokeLinejoin='round'
-          >
-            <rect x='2.75' y='3.75' width='14.5' height='12.5' rx='2.5' />
-            <path
-              d='M12.25 4v12'
-              className='transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none'
-              style={{ transform: hidden ? 'translateX(2.5px)' : 'none' }}
-            />
-            <path
-              d='M12.5 4h2.25a2.25 2.25 0 0 1 2.25 2.25v7.5A2.25 2.25 0 0 1 14.75 16H12.5Z'
-              fill='currentColor'
-              stroke='none'
-              className='transition-opacity duration-300'
-              style={{ opacity: hidden ? 0 : 0.35 }}
-            />
-          </svg>
-          {hidden ? 'Show info' : 'Hide info'}
-        </button>
+      <InfoControls>
+        <InfoToggle
+          hidden={hidden}
+          onToggle={toggleInfo}
+          controls='event-info'
+        />
 
         <Link
           href='/'
@@ -276,18 +232,21 @@ export default function EventStage({
             <path d='m5.5 5.5 9 9m0-9-9 9' />
           </svg>
         </Link>
-      </div>
+      </InfoControls>
 
       <div
         ref={stageRef}
-        data-info={hidden ? 'hidden' : 'shown'}
+        {...infoFrameAttrs(hidden)}
         style={{ '--ar': `${width} / ${height}` } as CSSProperties}
         className={clsx(
           styles.stage,
+          frameClass,
           // Desktop is one screen: no page scroll, no footer.
           '[@media(min-width:768px)_and_(min-aspect-ratio:4/5)]:[body:has(&)_footer]:hidden [@media(min-width:768px)_and_(min-aspect-ratio:4/5)]:[html:has(&)]:overflow-hidden',
         )}
       >
+        <InfoScript storageKey={INFO_KEY} controls='event-info' />
+
         <div ref={probeRef} aria-hidden className={styles.probe} />
 
         <div ref={posterRef} className={styles.poster}>
@@ -306,12 +265,13 @@ export default function EventStage({
           </div>
         </div>
 
+        <InlineScript html={GROW_SCRIPT} />
+
         <div
           id='event-info'
-          inert={collapsed}
-          aria-hidden={collapsed || undefined}
+          {...infoColumnAttrs(collapsed)}
           // The title's and the lineup's face (displayFont.ts).
-          className={clsx(styles.info, displayFont.variable)}
+          className={clsx(styles.info, panelClass, displayFont.variable)}
         >
           <div
             data-flight={flight ? '' : undefined}

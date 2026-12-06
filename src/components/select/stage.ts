@@ -1007,7 +1007,11 @@ export function createSelectStage(
       h: fr.height,
     })
     pending = true
-    if (!raf) ring.draw(0)
+    // Draw now, loop or not: resizing the canvas has just wiped it, and the
+    // loop's next frame comes after this one is painted, so a window that
+    // keeps changing size (the about select widening as the info hides)
+    // would otherwise show an empty scene all the way.
+    ring.draw(0)
   }
 
   // ───────────── Pointer: click a silhouette, drag ─────────────

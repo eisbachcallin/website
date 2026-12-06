@@ -85,9 +85,10 @@ export default function Header() {
           so there it sits just above the caption. On the other pages on
           phones, mute, pause and theme sit side by side instead, low in the
           corner, so they cover less of the page scrolling under them (an
-          event page's ticket date). So they do on /about at any size: its
-          text column ends just above them (desktop.module.css), and a
-          column of three would reach into its last line. */}
+          event page's ticket date). So they do on /about at any size: the
+          strip down its left edge has the desktop icons and the buddy under
+          them (buddy.module.css), and a column of three would reach up into
+          the buddy's spot on a short screen. */}
       <div
         role='group'
         aria-label='Display'

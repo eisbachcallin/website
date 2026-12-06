@@ -84,7 +84,7 @@ export const CHARACTER_TRACKS: Record<BuddyId, TrackId> = {
   nobody: 'boom',
 }
 
-/** The "I WANT TO RAVE!" window on /about (hover, or click to keep it on). */
+/** The "I WANT TO RAVE!" window on /about (while hovered; a tap on touch screens). */
 export const RAVE_TRACK: TrackId = 'breathe'
 
 /** A character's loop (null for an unknown id). */

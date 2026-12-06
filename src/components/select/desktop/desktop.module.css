@@ -1,12 +1,14 @@
 /*
- * The about page as a little desktop. Phones: one scrolling column, the
- * select window (full width) over a row of desktop icons, which show once
- * it's rolled up or closed, the Urgent window overlapping its corner, the
- * text below. From 768px: one screen, no page
- * scroll, the text on the left like an event page's info column, the
- * windows over the rest of the screen, draggable anywhere, the desktop
- * icons top right in the strip the windows leave free (the buddy stands
- * under them, buddy.module.css).
+ * The about page as a little desktop. Phones (and portrait tablets): one
+ * scrolling column, the select window (full width) over a row of desktop
+ * icons, which show once it's rolled up or closed, the Urgent window
+ * overlapping its corner, the text below. On a split screen (InfoPanel.tsx
+ * SPLIT): one screen, no page scroll, the text on the right like an event
+ * page's info column, the desktop icons top left in a strip down the left
+ * edge (the buddy stands under them, buddy.module.css), the windows in
+ * between, draggable anywhere. "Hide info" slides the text out to the
+ * right; the select widens into the room and the windows that haven't been
+ * dragged glide to the middle of the screen.
  *
  * Windows sit where CSS puts them until they're dragged; then Win98Window
  * sets --x / --y.
@@ -40,7 +42,7 @@
    the open window covers them (AboutDesktop.tsx makes them inert then);
    rolled up, its title bar moves down a row, under them; closed, they're
    simply there. */
-@media (max-width: 767.98px) {
+@media not all and (min-width: 768px) and (min-aspect-ratio: 4/5) {
   .windows {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -92,30 +94,51 @@
   margin: 2.5rem auto 0;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 768px) and (min-aspect-ratio: 4/5) {
   .about {
     --top: 72px;
+    --bottom: 1.5rem;
     --pad: clamp(16px, 2.6vw, 40px);
     --gap: clamp(20px, 2.5vw, 44px);
     --text-w: clamp(290px, 30vw, 28rem);
-    /* Where the windows' side of the screen starts. */
-    --area-l: calc(var(--pad) + var(--text-w) + var(--gap));
-    /* The strip right of the select: the desktop icons, the buddy under
-       them. Keep in step with buddy.module.css. */
+    /* Down the left edge: the desktop icons, the buddy under them. */
     --strip: calc(var(--pad) + 110px);
-    --sel-w: min(940px, calc(100vw - var(--area-l) - var(--strip)));
+    /* The windows' room: from the strip to the text column's gap. */
+    --room: calc(
+      100vw - var(--strip) - var(--pad) - var(--text-w) - var(--gap)
+    );
+    /* Wide enough for the select's two panes side by side (620px inside)
+       wherever the room allows, 940px at most, leaving the Urgent window
+       room to stick out past its right edge. */
+    --sel-w: max(min(var(--room), 640px), min(940px, var(--room) - 110px));
     --sel-h: min(720px, calc(100dvh - var(--top) - 118px));
+    /* The pair (Urgent hangs 100px below the select) centred in the
+       screen's height once the select is at its full 720px: on a tall
+       screen they don't hug the top while the text is centred. */
+    --sel-t: max(var(--top), (100dvh - var(--sel-h) - 100px) / 2);
     --urg-w: 288px;
     --urg-h: 140px;
+    /* How far Urgent sticks out past the select's right edge. */
+    --ovh: clamp(0px, var(--room) - var(--sel-w), 110px);
+    /* The pair, select and Urgent, centred in the room. */
+    --pair: calc(var(--sel-w) + var(--ovh));
+    --sel-l: calc(var(--strip) + (var(--room) - var(--pair)) / 2);
     position: fixed;
     inset: 0;
     padding: 0;
   }
 
+  /* Info hidden: the room is the whole screen between the strip and as
+     much on the right, so the select widens (up to its 940px) and the pair
+     centres on the screen. */
+  .about[data-info='hidden'] {
+    --room: calc(100vw - 2 * var(--strip));
+  }
+
   .selectWin {
     position: fixed;
-    left: var(--x, var(--area-l));
-    top: var(--y, var(--top));
+    left: var(--x, var(--sel-l));
+    top: var(--y, var(--sel-t));
     width: var(--sel-w);
     height: var(--sel-h);
   }
@@ -125,15 +148,12 @@
     position: fixed;
     left: var(
       --x,
-      min(
-        calc(var(--area-l) + var(--sel-w) - 150px),
-        calc(100vw - var(--urg-w) - 12px)
-      )
+      calc(var(--sel-l) + var(--sel-w) + var(--ovh) - var(--urg-w))
     );
     top: var(
       --y,
       min(
-        calc(var(--top) + var(--sel-h) - 40px),
+        calc(var(--sel-t) + var(--sel-h) - 40px),
         calc(100dvh - var(--urg-h) - 12px)
       )
     );
@@ -142,9 +162,25 @@
     margin: 0;
   }
 
-  /* Clear of the round display buttons in the bottom-left corner (pause
-     and theme, two high), which would otherwise sit on the status bar's
-     sound button. */
+  /* The info hidden or back (data-info-moving: InfoPanel.tsx): the select
+     widens or narrows, and the windows still where CSS put them glide along,
+     on the event poster's spring. Dragged ones stay put (a dragged select
+     still changes width); one being dragged or maximised moves at once. */
+  @media (prefers-reduced-motion: no-preference) {
+    .about[data-info-moving] .selectWin:not([data-dragging], [data-maximized]) {
+      transition:
+        left 0.75s var(--info-spring),
+        width 0.75s var(--info-spring);
+    }
+
+    .about[data-info-moving] .urgentWin:not([data-dragging]) {
+      transition: left 0.75s var(--info-spring);
+    }
+  }
+
+  /* Clear of the round display buttons in the bottom-left corner (mute,
+     pause and theme, in a row), which would otherwise sit on the status
+     bar's sound button. */
   .selectWin[data-maximized] {
     left: 12px;
     top: 60px;
@@ -159,47 +195,45 @@
     height: auto;
   }
 
-  /* Top right, like a Mac's: one column; two from 1280px. */
+  /* Top left, like on Windows: one column; two from 1280px. */
   .icons {
     position: fixed;
     top: calc(var(--top) + 4px);
-    right: calc(env(safe-area-inset-right) + 8px);
+    left: calc(env(safe-area-inset-left) + 8px);
     grid-template-columns: 84px;
     margin: 0;
   }
 
+  /* The info column, placed like the event page's (EventStage.module.css):
+     a little wider than the text, so focus rings and the scrollbar fit. */
   .text {
     position: absolute;
-    top: 0;
-    bottom: 0;
-    left: calc(var(--pad) - 12px);
+    top: var(--top);
+    bottom: var(--bottom);
+    right: calc(var(--pad) - 12px);
     width: calc(var(--text-w) + 24px);
     max-width: none;
     margin: 0;
     display: flex;
     flex-direction: column;
-    /* At the bottom, room for the round display buttons fixed in the
-       bottom-left corner (here a row of three 40px buttons: mute, pause and
-       theme, Header.tsx), so the last line is never under them. */
-    padding: calc(var(--top) + 4px) 12px
-      calc(max(0.875rem, env(safe-area-inset-bottom)) + 6.25rem);
+    padding: 1.5rem 12px;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
     /* Long text scrolls in here; soften the cut at both ends. */
     mask-image: linear-gradient(
       transparent,
-      #000 calc(var(--top) - 8px),
-      #000 calc(100% - 7.25rem),
-      transparent calc(100% - 6.25rem)
+      #000 1.25rem,
+      #000 calc(100% - 1.25rem),
+      transparent
     );
   }
 
   /* One screen, the title at full size: the photo takes what height the
-     column has left, 2:1 at most (1440×900 up), flatter on short laptops
-     (84px at 1280×720), never under a 72px strip; the text around it
-     stays put, and the lot is centred once the photo is 2:1. Shorter
-     still (1024×768): the column scrolls, the photo at 72px. */
+     column has left, 2:1 at most (1440×900 up), flatter on short laptops,
+     never under a 72px strip; the text around it stays put, and the lot is
+     centred once the photo is 2:1. Shorter still: the column scrolls, the
+     photo at 72px. */
   .textInner {
     display: flex;
     flex: 1 0 auto;
@@ -220,8 +254,11 @@
   }
 }
 
-/* Room for two columns of icons and the buddy (198px) beside the select. */
-@media (min-width: 1280px) {
+/* Room for two columns of icons and the buddy (198px) in the strip; short
+   screens (a phone on its side) need the two columns, or the icons would
+   run into the display buttons in the corner below. */
+@media (min-width: 1280px) and (min-aspect-ratio: 4/5),
+  (min-width: 768px) and (min-aspect-ratio: 4/5) and (max-height: 639.98px) {
   .about {
     --strip: calc(var(--pad) + 160px);
   }
@@ -247,8 +284,8 @@
     inset -1px -1px #ffffff;
 }
 
-/* The whole checkerboard is the button that keeps the music on (hovering
-   the window plays it too: AboutDesktop.tsx). */
+/* Touch screens: the whole checkerboard is the button that plays the music
+   (with a mouse, hovering the window does: AboutDesktop.tsx). */
 .raveButton {
   width: 100%;
   border: 0;

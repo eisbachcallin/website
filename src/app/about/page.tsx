@@ -1,5 +1,6 @@
 import DitherBackdrop from '@/components/event/DitherBackdrop'
 import { displayFont } from '@/components/layout/displayFont'
+import { InfoColumn, InfoSplit } from '@/components/layout/InfoPanel'
 import AboutDesktop from '@/components/select/desktop/AboutDesktop'
 import desktop from '@/components/select/desktop/desktop.module.css'
 import {
@@ -28,29 +29,33 @@ const socials = [
 ]
 
 /**
- * About: who we are on the left (set like an event page's info column),
- * and on the rest of the screen a little desktop: the residents' character
- * select in a classic Windows window, plus an "Urgent" note, both
- * draggable. Phones: the windows first, the text below.
+ * About: a little desktop (the residents' character select in a classic
+ * Windows window, plus an "Urgent" note, both draggable, and the desktop
+ * icons), and who we are on the right, an info column like an event
+ * page's, which "Hide info" slides away (InfoPanel.tsx). Phones: the
+ * windows first, the text below.
  */
 export default function About() {
   return (
-    <div
-      // The buddy's default spot moves clear of the windows here (buddy.module.css).
+    <InfoSplit
+      storageKey='ec-about-info'
+      infoId='about-info'
+      // The buddy's default spot moves clear of the windows here
+      // (buddy.module.css).
       data-about-desktop=''
       className={clsx(
         desktop.about,
         // The title's face (and its preload, this page only).
         displayFont.variable,
-        // One screen from 768px: no page scroll, no footer.
-        'md:[body:has(&)_footer]:hidden md:[html:has(&)]:overflow-hidden',
+        // One screen on a split screen: no page scroll, no footer.
+        '[@media(min-width:768px)_and_(min-aspect-ratio:4/5)]:[body:has(&)_footer]:hidden [@media(min-width:768px)_and_(min-aspect-ratio:4/5)]:[html:has(&)]:overflow-hidden',
       )}
     >
       <DitherBackdrop />
 
       <AboutDesktop residents={residents} />
 
-      <article className={desktop.text}>
+      <InfoColumn className={desktop.text}>
         <div className={desktop.textInner}>
           <PageHeader
             eyebrow='Munich, Germany · since 2010'
@@ -64,15 +69,14 @@ export default function About() {
           </Lead>
 
           {/* The crowd, with the tagline slapped on like a sticker. No
-              frame: the flyers' resting shadow sets it off the paper. From
-              768px it gives way when the column runs out of height (a
-              1280×720 laptop): flatter, never the text scrolling
-              (desktop.module.css). */}
+              frame: the flyers' resting shadow sets it off the paper. On a
+              split screen it gives way when the column runs out of height:
+              flatter, never the text scrolling (desktop.module.css). */}
           <figure className={clsx(desktop.photo, 'relative mt-5')}>
             <Image
               width={2048}
               height={1365}
-              sizes='(min-width: 768px) min(28rem, 30vw), (min-width: 576px) 34rem, calc(100vw - 32px)'
+              sizes='(min-width: 768px) and (min-aspect-ratio: 4/5) min(28rem, 30vw), (min-width: 576px) 34rem, calc(100vw - 32px)'
               src='/about/group.jpg'
               alt='A crowd dancing at an Eisbach Callin party'
               loading='eager'
@@ -112,7 +116,7 @@ export default function About() {
             </Actions>
           </Section>
         </div>
-      </article>
-    </div>
+      </InfoColumn>
+    </InfoSplit>
   )
 }

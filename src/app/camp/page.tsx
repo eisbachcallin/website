@@ -1,5 +1,6 @@
 import DitherBackdrop from '@/components/event/DitherBackdrop'
 import { displayFont } from '@/components/layout/displayFont'
+import { InfoColumn, InfoSplit } from '@/components/layout/InfoPanel'
 import {
   Actions,
   Body,
@@ -87,25 +88,33 @@ const runs: Photo[][] = [
   ],
 ]
 
-/** Two columns of two runs on phones and tablets, four columns of one from 1024px. */
+/** Two columns of two runs on phones and tablets, four columns of one on a split screen from 1024px. */
 const pairs = [runs.slice(0, 2), runs.slice(2)]
 
+/**
+ * The photos on the left, the text on the right as an info column like an
+ * event page's, which "Hide info" slides away while the photos grow into
+ * the room (InfoPanel.tsx). Phones: the text first, then the photos.
+ */
 export default function CampPage() {
   return (
-    <div
+    <InfoSplit
+      storageKey='ec-camp-info'
+      infoId='camp-info'
       className={clsx(
         styles.camp,
         // The title's face (and its preload, this page only).
         displayFont.variable,
-        // From 1024px it's one screen, like the about and event pages: the
-        // photos are sized to fit, no page scroll, no footer.
-        'lg:[body:has(&)_footer]:hidden lg:[html:has(&)]:overflow-hidden',
+        // A split screen has no footer (the text column would cover it);
+        // from 1024px it's one screen, like the about and event pages: the
+        // photos are sized to fit, no page scroll.
+        '[@media(min-width:768px)_and_(min-aspect-ratio:4/5)]:[body:has(&)_footer]:hidden [@media(min-width:1024px)_and_(min-aspect-ratio:4/5)]:[html:has(&)]:overflow-hidden',
       )}
     >
       {/* The flyer wall's dither, quietly moving behind the photos. */}
       <DitherBackdrop />
 
-      <article className={styles.text}>
+      <InfoColumn className={styles.text}>
         <div className={styles.textInner}>
           <PageHeader
             eyebrow='17–18 Jul 2026 · Invite only'
@@ -135,7 +144,7 @@ export default function CampPage() {
 
           <Tagline className='mt-5'>Until next time.</Tagline>
         </div>
-      </article>
+      </InfoColumn>
 
       <div className={styles.photos}>
         {pairs.map((pair, p) => (
@@ -149,12 +158,12 @@ export default function CampPage() {
                     alt={photo.alt}
                     width={PHOTO_WIDTH}
                     height={photo.height}
-                    // One column of four beside the text from 1024px, as
-                    // wide as the height allows (camp.module.css: about
-                    // (100vh - 120px) / 3.02) or the width, whose text column
-                    // and gutters stop growing at 28rem and 40px; one of two
-                    // below.
-                    sizes='(min-width: 1024px) min(33.2vh - 40px, max(15.6vw - 9px, 25vw - 152px)), (min-width: 768px) calc(31vw - 6px), calc(50vw - 22px)'
+                    // Split screen from 1024px: one column of four, as wide
+                    // as the height allows (camp.module.css: about
+                    // (100vh - 120px) / 3.02) or the width with the text
+                    // hidden (the larger: (100vw - 188px) / 4); one of two
+                    // below (the same, 2 up, from 768px), and on phones.
+                    sizes='(min-width: 1024px) and (min-aspect-ratio: 4/5) min(33.2vh - 40px, 25vw - 47px), (min-width: 768px) and (min-aspect-ratio: 4/5) calc(50vw - 82px), calc(50vw - 22px)'
                     // On a laptop they're all on the first screen.
                     loading='eager'
                     className={styles.photo}
@@ -165,6 +174,6 @@ export default function CampPage() {
           </div>
         ))}
       </div>
-    </div>
+    </InfoSplit>
   )
 }

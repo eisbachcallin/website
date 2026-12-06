@@ -22,7 +22,7 @@
 }
 
 /* /about on phones has nothing at the bottom: right in the corner,
-   level with the theme button on the left. */
+   level with the display buttons on the left. */
 :global(body:has([data-about-desktop])) .buddy {
   bottom: max(0.875rem, env(safe-area-inset-bottom));
 }
@@ -35,27 +35,52 @@
     bottom: calc(env(safe-area-inset-bottom) + 16px);
   }
 
-  /* On /about the Urgent window has the bottom right: until it's dragged,
-     the buddy stands beside the select window instead, in the strip the
-     windows leave free on the right, under the desktop icons (one column
-     of four: down to 384px; see desktop.module.css), level with the
-     select's middle where there's room. */
+  /* /about on a portrait tablet keeps the phones' column: the corner, as
+     there. */
   :global(body:has([data-about-desktop])) .buddy {
-    right: calc(env(safe-area-inset-right) + 4px);
-    top: max(
-      396px,
-      calc(72px + min(720px, 100dvh - 190px) * 0.42 - var(--size) / 2)
+    right: calc(env(safe-area-inset-right) + 8px);
+    bottom: max(0.875rem, env(safe-area-inset-bottom));
+  }
+}
+
+/* /about on a split screen (layout/InfoPanel.tsx SPLIT): the info column
+   has the right, the Urgent window the bottom of the middle. Until it's
+   dragged, the buddy stands in the strip down the left edge, under the
+   desktop icons (one column of four: down to 384px; see
+   desktop.module.css), level with the select's middle where there's room
+   (desktop.module.css --sel-t and --sel-h), and above the display buttons
+   in the corner. */
+@media (min-width: 768px) and (min-aspect-ratio: 4/5) {
+  :global(body:has([data-about-desktop])) .buddy {
+    left: calc(env(safe-area-inset-left) + 4px);
+    right: auto;
+    top: min(
+      max(
+        396px,
+        calc(
+          max(72px, (100dvh - min(720px, 100dvh - 190px) - 100px) / 2) +
+            min(720px, 100dvh - 190px) * 0.42 - var(--size) / 2
+        )
+      ),
+      calc(100dvh - var(--size) - 58px)
     );
     bottom: auto;
   }
 }
 
-/* Two columns of icons from 1280px: down to 228px. */
-@media (min-width: 1280px) {
+/* Two columns of icons (from 1280px, and on short screens): down to 228px. */
+@media (min-width: 1280px) and (min-aspect-ratio: 4/5),
+  (min-width: 768px) and (min-aspect-ratio: 4/5) and (max-height: 639.98px) {
   :global(body:has([data-about-desktop])) .buddy {
-    top: max(
-      240px,
-      calc(72px + min(720px, 100dvh - 190px) * 0.42 - var(--size) / 2)
+    top: min(
+      max(
+        240px,
+        calc(
+          max(72px, (100dvh - min(720px, 100dvh - 190px) - 100px) / 2) +
+            min(720px, 100dvh - 190px) * 0.42 - var(--size) / 2
+        )
+      ),
+      calc(100dvh - var(--size) - 58px)
     );
   }
 }
@@ -71,7 +96,9 @@
   .buddy[data-dev] {
     bottom: calc(env(safe-area-inset-bottom) + 60px);
   }
+}
 
+@media (min-width: 768px) and (min-aspect-ratio: 4/5) {
   :global(body:has([data-about-desktop])) .buddy[data-dev] {
     bottom: auto;
   }

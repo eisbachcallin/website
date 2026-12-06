@@ -1,0 +1,146 @@
+/*
+ * The info column's "Hide info" / "Show info" pill and its slide, shared by
+ * the event, about and camp pages (InfoPanel.tsx). Split screen only (the
+ * SPLIT query); phones get a plain scrolling page, no pill.
+ *
+ * The page's frame carries data-info="shown" | "hidden"; the pill's
+ * aria-expanded says the same, and its label and icon follow it, so an
+ * inline script can set both before the first paint (no flip on a reload).
+ * Transitions only, so a second click mid-way simply turns them around;
+ * the pause makes them instant (MotionToggle.tsx), reduced motion fades.
+ */
+
+/* On the page's frame: the spring that the rest of the page moves on when
+   the info goes or comes back (the event poster, the about windows, the camp
+   photos). Older browsers get a curve. */
+.frame {
+  --info-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
+}
+
+/* The event page's curve (event/spring.ts): damping 0.78, ~2% overshoot. */
+@supports (transition-timing-function: linear(0, 1)) {
+  .frame {
+    --info-spring: linear(
+      0,
+      0.025,
+      0.09,
+      0.178,
+      0.277,
+      0.381,
+      0.481,
+      0.575,
+      0.66,
+      0.735,
+      0.799,
+      0.853,
+      0.897,
+      0.932,
+      0.959,
+      0.98,
+      0.995,
+      1.006,
+      1.013,
+      1.017,
+      1.019,
+      1.02,
+      1.019,
+      1.018,
+      1.016,
+      1.014,
+      1.012,
+      1.01,
+      1.008,
+      1.007,
+      1.005,
+      1.004,
+      1.003,
+      1.002,
+      1.001,
+      1.001,
+      1
+    );
+  }
+}
+
+/* The pill (and the event page's close button) fade in after the page. */
+.controls {
+  animation: fade 0.4s ease 0.2s both;
+}
+
+/* The icon: a window with its sidebar shaded; hidden, the divider shifts
+   right and the shade goes. */
+.divider {
+  transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.toggle[aria-expanded='false'] .divider {
+  transform: translateX(2.5px);
+}
+
+.shade {
+  opacity: 0.35;
+  transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.toggle[aria-expanded='false'] .shade {
+  opacity: 0;
+}
+
+.whenHidden,
+.toggle[aria-expanded='false'] .whenShown {
+  display: none;
+}
+
+.toggle[aria-expanded='false'] .whenHidden {
+  display: inline;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Out to the right and fading, back in from there. Leaving is quicker than
+   coming back; hidden, it's gone from the tab order too (visibility). */
+@media (min-width: 768px) and (min-aspect-ratio: 4/5) {
+  .panel {
+    transition:
+      transform 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.08s,
+      opacity 0.45s ease 0.08s,
+      visibility 0s linear 0s;
+  }
+
+  :global([data-info='hidden']) .panel {
+    transform: translateX(3rem);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      transform 0.45s cubic-bezier(0.4, 0, 1, 1),
+      opacity 0.3s ease,
+      visibility 0s linear 0.45s;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .controls {
+    animation: fade 0.2s ease both;
+  }
+
+  .divider {
+    transition: none;
+  }
+
+  /* The info just fades. */
+  .panel {
+    transition:
+      opacity 0.2s ease,
+      visibility 0s linear 0s;
+  }
+
+  :global([data-info='hidden']) .panel {
+    transition:
+      opacity 0.2s ease,
+      visibility 0s linear 0.2s;
+  }
+}
