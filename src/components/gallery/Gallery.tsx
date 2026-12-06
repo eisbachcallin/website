@@ -128,8 +128,12 @@ export default function Gallery({ items, featured }: Props) {
       `${items.length}:${items[0]?.slug}:${items[featured]?.slug}:${items.at(-1)?.slug}`,
   )
   const [saved] = useState(() => readSaved(signature))
-  const [seed] = useState(
-    () => saved?.seed ?? Math.floor(Math.random() * 2 ** 31),
+  // Back/forward returns to the wall exactly as the visitor left it (same
+  // shuffle, same spot); any other visit, a refresh included, deals a fresh
+  // shuffle around the newest flyer.
+  const [returning] = useState(returningToWall)
+  const [seed] = useState(() =>
+    returning && saved ? saved.seed : Math.floor(Math.random() * 2 ** 31),
   )
   // Shuffle / By date lives in the header; both read this shared store.
   const mode: GalleryMode = useGalleryView()
@@ -154,7 +158,7 @@ export default function Gallery({ items, featured }: Props) {
   // Back/forward returns to where the visitor was; any other visit starts on
   // the newest flyer, so nobody has to go looking for it.
   const [restore] = useState(() =>
-    returningToWall() ? (saved?.snapshot ?? null) : null,
+    returning ? (saved?.snapshot ?? null) : null,
   )
   const lastSnapshot = useRef<GallerySnapshot | null>(restore)
 
