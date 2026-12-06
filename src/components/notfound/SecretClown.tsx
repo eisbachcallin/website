@@ -1,15 +1,15 @@
 'use client'
 
-import type { BuddyStage } from '@/components/buddy/buddyStage'
 import {
   NOT_FOUND_MARK,
   chooseBuddy,
   readBuddy,
   subscribeBuddy,
 } from '@/components/buddy/store'
+import { Glyph } from '@/components/select/desktop/glyphs'
 import { SECRET_ID, SECRET_NAME } from '@/components/select/types'
-import { type } from '@/components/type/type'
-import { motionAllowed } from '@/lib/motion'
+import { claimSelectMusic, trackFor } from '@/lib/audio'
+import { motionAllowed, useMotionAllowed } from '@/lib/motion'
 import clsx from 'clsx'
 import {
   useCallback,
@@ -17,20 +17,48 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ReactNode,
+  type CSSProperties,
+  type KeyboardEvent,
 } from 'react'
+import type { NobodyStage } from './nobodyStage'
+import PixelWord, { TECHNO_ROWS } from './PixelWord'
 
 type Status = 'loading' | 'ready' | 'fallback'
 
 const REDUCED = '(prefers-reduced-motion: reduce)'
-/** His move and the banner, then he follows you (as on /about). */
-const BUDDY_AFTER = 950
-const BANNER_FOR = 1900
+/**
+ * His kickflip, then the banner once he's landed (it would hide the board
+ * flipping), then he follows you (as on /about). Without motion: at once.
+ */
+const BANNER_AT = 950
+const BANNER_FOR = 2000
+const BUDDY_AFTER = 1400
+const TITLE = 'Nobody.exe'
+
+/** Low stats are cool cyan, high ones hot magenta (the about select's meter). */
+const SEGMENTS = [
+  '#5ff8ff',
+  '#6fe2ff',
+  '#82ccff',
+  '#96b4ff',
+  '#a99cff',
+  '#bb84ff',
+  '#cc6cff',
+  '#dc56f6',
+  '#ee46e6',
+  '#ff3dd2',
+]
+
+const STATS = [
+  { label: 'Kickflips', value: 10 },
+  { label: 'Honk', value: 9 },
+  { label: 'Exists', value: 0 },
+]
 
 declare global {
   interface Window {
     /** Development only: deterministic control for screenshots. */
-    __nobody?: BuddyStage['debug'] & {
+    __nobody?: NobodyStage['debug'] & {
       /** Press Select. */
       select(): void
       /** Only his move (no banner, no buddy). */
@@ -57,19 +85,31 @@ function subscribeReduced(onChange: () => void) {
   return () => media.removeEventListener('change', onChange)
 }
 
+/** Enter means something here already (a link, a button, a field). */
+function ownsEnter(el: Element | null) {
+  return !!el?.closest(
+    'a, button, input, textarea, select, summary, [contenteditable=""], [contenteditable="true"], [role="button"], [role="link"]',
+  )
+}
+
 /**
- * The 404's secret: Nobody, a happy party clown built like the residents
- * (select/characters/nobody.ts), skipping and waving on a transparent
- * canvas in their clean PS1 look (the buddy's stage, bigger). He isn't a
- * resident and shows up nowhere else: pressing Select plays his move, a
- * short "Nobody selected!" and then he follows the visitor around the site
- * like a resident would. three.js loads after paint (this file ships with
- * every page, being the root not-found's: keep it light); without WebGL 2
- * only the caption stays.
+ * The 404's secret: Nobody, a rainbow circus clown on a skateboard (built
+ * like the residents, select/characters/nobody.ts), alone on a character
+ * select in a Windows 98 window, in the about select's PS1 look. He isn't a
+ * resident and shows up nowhere else: Select (or Enter, or a click on him)
+ * plays his kickflip, a "NOBODY SELECTED!" and then he follows the visitor
+ * around the site like a resident would. three.js loads after paint; this
+ * file ships with every page (the root not-found's), so it stays light and
+ * its styles live in globals.css (the nobody- block). Without WebGL 2 the
+ * window goes and the page's text stays. While the window shows (not
+ * rolled up) his track plays in place of the buddy's loop, as on the about
+ * select (claimSelectMusic in src/lib/audio.ts): with Nobody as the buddy
+ * it's the same loop going on, and leaving hands back to the buddy's.
  */
-export default function SecretClown({ caption }: { caption: ReactNode }) {
+export default function SecretClown() {
   const hostRef = useRef<HTMLDivElement>(null)
-  const stageRef = useRef<BuddyStage | null>(null)
+  const frameRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<NobodyStage | null>(null)
   const buddyTimer = useRef(0)
   const bannerTimer = useRef(0)
   /** Picked, about to appear as the buddy. */
@@ -77,17 +117,27 @@ export default function SecretClown({ caption }: { caption: ReactNode }) {
   const [status, setStatus] = useState<Status>('loading')
   const [banner, setBanner] = useState(0)
   const [live, setLive] = useState('')
+  const [minimized, setMinimized] = useState(false)
   const reduced = useSyncExternalStore(
     subscribeReduced,
     () => window.matchMedia(REDUCED).matches,
     () => false,
   )
+  const motion = useMotionAllowed()
   const buddy = useSyncExternalStore(subscribeBuddy, readBuddy, () => null)
   const following = buddy?.id === SECRET_ID
 
   const select = useCallback(() => {
-    stageRef.current?.greet()
-    setBanner((n) => n + 1)
+    stageRef.current?.select()
+    const moving = motionAllowed()
+    window.clearTimeout(bannerTimer.current)
+    bannerTimer.current = window.setTimeout(
+      () => {
+        setBanner((n) => n + 1)
+        bannerTimer.current = window.setTimeout(() => setBanner(0), BANNER_FOR)
+      },
+      moving ? BANNER_AT : 0,
+    )
     setLive(
       `${SECRET_NAME} selected. ${SECRET_NAME} now follows you around the site: click him to come back here.`,
     )
@@ -98,10 +148,8 @@ export default function SecretClown({ caption }: { caption: ReactNode }) {
         pending.current = false
         chooseBuddy(SECRET_ID, SECRET_NAME)
       },
-      motionAllowed() ? BUDDY_AFTER : 0,
+      moving ? BUDDY_AFTER : 0,
     )
-    window.clearTimeout(bannerTimer.current)
-    bannerTimer.current = window.setTimeout(() => setBanner(0), BANNER_FOR)
   }, [])
 
   useEffect(
@@ -115,27 +163,32 @@ export default function SecretClown({ caption }: { caption: ReactNode }) {
     [],
   )
 
-  // The 3D clown, loaded after paint. Reduced motion is baked into the
+  // His music, while his window shows (not rolled up, not gone for lack of
+  // WebGL 2).
+  const showing = status !== 'fallback' && !minimized
+  useEffect(() => {
+    if (!showing) return
+    const music = claimSelectMusic()
+    music.set(trackFor(SECRET_ID))
+    return music.release
+  }, [showing])
+
+  // The 3D select, loaded after paint. Reduced motion is baked into the
   // character (a still pose), so a change rebuilds it.
   useEffect(() => {
     const host = hostRef.current
-    if (!host) return
+    const frame = frameRef.current
+    if (!host || !frame) return
     let cancelled = false
     const load = hasWebGL2()
-      ? import('@/components/buddy/buddyStage')
+      ? import('./nobodyStage')
       : Promise.reject(new Error('WebGL 2 is not available'))
     load
-      .then(({ createBuddyStage }) => {
+      .then(({ createNobodyStage }) => {
         if (cancelled) return
-        const stage = createBuddyStage(host, {
-          id: SECRET_ID,
+        const stage = createNobodyStage(host, {
+          frame,
           reducedMotion: reduced,
-          greet: false,
-          // The select ring's resolution (select/stage.ts): he looks like the
-          // residents, and his face reads.
-          lines: 320,
-          fill: 0.8,
-          yaw: 0.3,
           onReady: () => {
             if (!cancelled) setStatus('ready')
           },
@@ -145,13 +198,16 @@ export default function SecretClown({ caption }: { caption: ReactNode }) {
             stageRef.current = null
             setStatus('fallback')
           },
+          onActivate: () => {
+            if (!cancelled) select()
+          },
         })
         stageRef.current = stage
         if (process.env.NODE_ENV === 'development')
           window.__nobody = {
             ...stage.debug,
             select,
-            greet: () => stage.greet(),
+            greet: () => stage.select(),
             ready: () => stage.debug.triangles() > 0,
           }
       })
@@ -166,90 +222,262 @@ export default function SecretClown({ caption }: { caption: ReactNode }) {
     }
   }, [reduced, select])
 
-  const figcaption = (
-    <figcaption className='mt-5 text-right'>{caption}</figcaption>
-  )
-  if (status === 'fallback') return <figure>{figcaption}</figure>
+  // Enter selects while nothing else has focus (the window is the page's
+  // only game).
+  useEffect(() => {
+    if (status === 'fallback') return
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.repeat || e.defaultPrevented) return
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+      // The first-visit intro takes any key as "skip".
+      if (document.documentElement.dataset.intro) return
+      const active = document.activeElement
+      if (active && active !== document.body) return
+      e.preventDefault()
+      select()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [status, select])
+
+  /** Enter inside the window (not on a button) selects too. */
+  function onKeyDown(e: KeyboardEvent<HTMLElement>) {
+    if (e.key !== 'Enter' || e.repeat || e.defaultPrevented) return
+    if (ownsEnter(e.target as Element)) return
+    e.preventDefault()
+    select()
+  }
+
+  if (status === 'fallback') return null
   const ready = status === 'ready'
 
   return (
-    <figure
+    <section
       // Clicking the buddy here (he's home) makes him bow instead (Buddy.tsx).
       {...{ [NOT_FOUND_MARK]: '' }}
-      // As tall as the screen allows under the header with his button and
-      // caption (one screen from 1280×720 up), never tiny on a phone held
-      // sideways.
-      className='mx-auto w-full max-w-[min(100%,max(16rem,calc((100dvh_-_17.5rem)*5/6)))]'
+      aria-labelledby='nobody-title'
+      tabIndex={-1}
+      data-minimized={minimized || undefined}
+      onKeyDown={onKeyDown}
+      className='nobody-window'
     >
-      <div className='relative aspect-[5/6] w-full'>
-        <div
-          ref={hostRef}
-          role='img'
-          aria-label={`${SECRET_NAME}, a grinning clown in a pink-and-teal suit and a party hat, ${
-            reduced ? 'waving hello' : 'skipping on the spot and waving'
-          }.`}
-          className={clsx(
-            'nobody-host',
-            'absolute inset-0 transition-opacity duration-500 motion-reduce:transition-none',
-            ready ? 'opacity-100' : 'opacity-0',
-          )}
-        />
-        {banner > 0 && (
-          <div
-            key={banner}
-            aria-hidden
-            className='pointer-events-none absolute inset-x-0 top-[60%] flex justify-center'
+      <div className='nobody-titlebar'>
+        <h2 id='nobody-title' className='nobody-title'>
+          {TITLE}
+        </h2>
+        <div className='nobody-controls'>
+          <button
+            type='button'
+            aria-label={minimized ? `Restore ${TITLE}` : `Minimize ${TITLE}`}
+            aria-expanded={!minimized}
+            onClick={() => setMinimized((m) => !m)}
+            className='nobody-ctrl'
           >
-            {/* The sticker's shape, in the tagline's and title's type. */}
-            <div className='nobody-banner flex flex-col items-center'>
-              <p className='rounded-full bg-ink px-5 pb-2 pt-1.5 font-display text-[2.75rem] font-bold leading-none tracking-[-0.035em] text-paper shadow-[0_10px_28px_-10px_rgb(0_0_0/0.5)]'>
-                {SECRET_NAME}
-              </p>
-              <p className='-mt-1.5 rotate-[-3deg] rounded-full bg-accent px-3 py-1 font-display text-[1.625rem] font-bold leading-none tracking-[-0.03em] text-on-accent shadow-[0_6px_16px_-6px_rgb(0_0_0/0.4)]'>
-                selected!
-              </p>
-            </div>
-          </div>
-        )}
+            <Glyph name={minimized ? 'restore' : 'minimize'} />
+          </button>
+          <button
+            type='button'
+            aria-label={`Maximize ${TITLE}`}
+            disabled
+            className='nobody-ctrl'
+          >
+            <Glyph name='maximize' />
+          </button>
+          {/* Nobody can't be closed. */}
+          <button
+            type='button'
+            aria-label={`Close ${TITLE}`}
+            disabled
+            data-close
+            className='nobody-ctrl'
+          >
+            <Glyph name='close' />
+          </button>
+        </div>
       </div>
 
-      <div
-        className={clsx(
-          '-mt-1 flex flex-col items-center gap-2 transition-opacity duration-500 motion-reduce:transition-none',
-          ready ? 'opacity-100' : 'pointer-events-none opacity-0',
-        )}
-      >
-        <button
-          type='button'
-          data-default
-          onClick={select}
-          disabled={!ready}
-          aria-describedby='nobody-hint'
-          className='nobody-button'
-        >
-          <span className='nobody-label'>
-            {following ? (
-              <>
-                Selected <span aria-hidden>✓</span>
-              </>
-            ) : (
-              <>
-                <span className='underline underline-offset-2'>S</span>
-                elect
-                {/* A lone "Select" says nothing to a screen reader: whom? */}
-                <span className='sr-only'> {SECRET_NAME}</span>
-              </>
-            )}
-          </span>
-        </button>
-        <p id='nobody-hint' className={clsx(type.meta, 'min-h-4')}>
-          {following ? `${SECRET_NAME} is following you around the site.` : ''}
+      <div className='nobody-body'>
+        <div className='nobody-panes'>
+          <div className='nobody-scene nobody-well'>
+            <div className='nobody-stage'>
+              <div aria-hidden className='nobody-backdrop' />
+              <div
+                ref={hostRef}
+                role='img'
+                aria-label={`${SECRET_NAME}, a rainbow clown with a big afro and red shoes, ${
+                  reduced
+                    ? 'standing on his skateboard'
+                    : 'riding his skateboard, leaning back and forth'
+                }.`}
+                className={clsx(
+                  'nobody-host',
+                  'transition-opacity duration-500 motion-reduce:transition-none',
+                  ready ? 'opacity-100' : 'opacity-0',
+                )}
+              />
+
+              {/* Over the 3D view; only the button takes the pointer, so a
+                  drag anywhere else turns him. */}
+              <div className='pointer-events-none absolute inset-0 z-[2] flex flex-col px-2 pb-3 pt-2.5 sm:px-3'>
+                <p aria-hidden className='nobody-tech self-start pl-1'>
+                  ▶ 1P · Secret select
+                </p>
+                {/* Where he stands; the stage frames him here. */}
+                <div ref={frameRef} aria-hidden className='min-h-0 flex-1' />
+                <h3 className='flex shrink-0 justify-center'>
+                  <span className='sr-only'>{SECRET_NAME}</span>
+                  <PixelWord text='NOBODY' className='nobody-name' />
+                </h3>
+                <p aria-hidden className='nobody-tech mt-1.5 text-center'>
+                  aka the eighth resident
+                </p>
+                <div className='mt-2 flex shrink-0 justify-center'>
+                  <button
+                    type='button'
+                    data-default
+                    onClick={select}
+                    disabled={!ready}
+                    aria-describedby='nobody-hint'
+                    className='nobody-button pointer-events-auto'
+                  >
+                    <span className='nobody-label'>
+                      {following ? (
+                        <>
+                          Selected <span aria-hidden>✓</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className='underline underline-offset-2'>
+                            S
+                          </span>
+                          elect
+                          {/* A lone "Select" says nothing to a screen reader: whom? */}
+                          <span className='sr-only'> {SECRET_NAME}</span>
+                        </>
+                      )}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {!ready && (
+                <p
+                  aria-hidden
+                  className={clsx(
+                    'nobody-tech pointer-events-none absolute inset-x-0 top-[40%] z-[2] text-center',
+                    motion && 'nobody-blink',
+                  )}
+                >
+                  Now loading…
+                </p>
+              )}
+
+              {banner > 0 && (
+                <div
+                  key={banner}
+                  aria-hidden
+                  className='pointer-events-none absolute inset-x-2 top-[24%] z-[3] flex justify-center'
+                >
+                  <div className='nobody-banner flex flex-col items-center gap-2'>
+                    <PixelWord text='NOBODY' className='nobody-banner-name' />
+                    <PixelWord
+                      text='SELECTED!'
+                      rows={TECHNO_ROWS}
+                      shadow='#6b1fd6'
+                      className='nobody-banner-selected'
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* His card: class, stats, a line about him. */}
+          <article
+            aria-label={`About ${SECRET_NAME}`}
+            className='nobody-info nobody-well'
+          >
+            <div className='nobody-card'>
+              <div className='nobody-strip'>
+                <span>1P · Secret</span>
+                <span className='nobody-num' aria-label='Eighth of seven'>
+                  08 - 07
+                </span>
+              </div>
+              <div className='flex flex-col gap-3.5 p-3.5'>
+                <p className='leading-tight'>
+                  <span className='nobody-tech mr-2'>Class</span>
+                  <span className='font-sans text-[13px] font-semibold'>
+                    Kickflip clown
+                  </span>
+                </p>
+                <dl className='grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3.5 gap-y-2'>
+                  {STATS.map((stat, row) => (
+                    <div key={stat.label} className='contents'>
+                      <dt className='nobody-tech'>{stat.label}</dt>
+                      <dd className='flex items-center gap-3'>
+                        <span aria-hidden className='nobody-bar'>
+                          {SEGMENTS.map((colour, i) => {
+                            const on = i < stat.value
+                            return (
+                              <span
+                                key={i}
+                                className={clsx(
+                                  'nobody-seg',
+                                  on && motion && 'nobody-seg-in',
+                                )}
+                                style={
+                                  on
+                                    ? ({
+                                        '--seg': colour,
+                                        animationDelay: `${row * 70 + i * 30}ms`,
+                                      } as CSSProperties)
+                                    : undefined
+                                }
+                                data-on={on || undefined}
+                              />
+                            )
+                          })}
+                        </span>
+                        <span className='nobody-num w-[2.6ch] text-right'>
+                          {stat.value}
+                          <span className='sr-only'> out of 10</span>
+                        </span>
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className='text-pretty font-sans text-[14px] leading-relaxed text-white/90'>
+                  Lives on pages that don’t exist. Nobody kickflips like him,
+                  nobody honks like him, and nobody has ever seen him on a
+                  lineup.
+                </p>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        {/* A classic status bar: how to play. */}
+        <p id='nobody-hint' className='nobody-field'>
+          {following ? (
+            <span className='truncate'>
+              {SECRET_NAME} is following you around the site
+            </span>
+          ) : (
+            <>
+              <span className='truncate [@media(pointer:coarse)]:hidden'>
+                Click him or press Enter to select · drag to turn
+              </span>
+              <span className='hidden truncate [@media(pointer:coarse)]:inline'>
+                Tap him to select · drag to turn him
+              </span>
+            </>
+          )}
         </p>
       </div>
-      {figcaption}
       <p aria-live='polite' aria-atomic className='sr-only'>
         {live}
       </p>
-    </figure>
+    </section>
   )
 }

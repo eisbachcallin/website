@@ -419,23 +419,355 @@ html[data-intro='leave'] .intro {
 
 /* ───────────── 404: Nobody, the secret clown (src/components/notfound) ───────────── */
 /* Here, not in a CSS module: the root not-found ships with every page, and
-   its module's stylesheet was preloaded (and left unused) on all of them. */
+   its module's stylesheet was preloaded (and left unused) on all of them.
+   For the same reason the window copies the about desktop's Win98 chrome
+   (select/desktop/win98.module.css) and the select inside it the resident
+   select's PS1 look (select/select.module.css) instead of importing them.
+   Fixed colours, the same in light and dark mode: it's a period piece. */
 
-/* The canvas host; the canvas fills it. A soft shadow lifts the figure
-   off the page, like the buddy's. */
-.nobody-host {
-  filter: drop-shadow(0 14px 22px rgb(0 0 0 / 0.16));
-}
+/* ── The window ── */
 
-/* The about select's Select button (win98.module.css, `.button` with
-   `data-default`): grey, bevelled, Tahoma bold, a black outline as the
-   default button. Fixed colours, the same in light and dark mode. */
-.nobody-button {
+.nobody-window {
   --w-face: #c0c0c0;
   --w-hi: #ffffff;
   --w-light: #dfdfdf;
   --w-shadow: #808080;
   --w-dark: #0a0a0a;
+  --ps-ink: 18 4 42;
+  --ps-violet: 107 31 214;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 4px;
+  color: #000;
+  background: var(--w-face);
+  box-shadow:
+    inset -1px -1px var(--w-dark),
+    inset 1px 1px var(--w-light),
+    inset -2px -2px var(--w-shadow),
+    inset 2px 2px var(--w-hi),
+    inset -3px -3px var(--w-face),
+    inset 3px 3px var(--w-face),
+    0 18px 40px -18px rgb(0 0 0 / 0.45);
+  font-family: Tahoma, Verdana, 'Segoe UI', Geneva, sans-serif;
+  -webkit-font-smoothing: auto;
+}
+
+.nobody-window:focus {
+  outline: none;
+}
+
+.nobody-titlebar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 3px 0 8px;
+  color: #fff;
+  background: linear-gradient(90deg, #000080 0%, #1084d0 100%);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.nobody-title {
+  flex: 1;
+  min-width: 0;
+  /* (For the ellipsis.) Tall enough for the descenders. */
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 22px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.nobody-controls {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.nobody-ctrl {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  color: #000;
+  background: var(--w-face);
+  box-shadow:
+    inset -1px -1px var(--w-dark),
+    inset 1px 1px var(--w-hi),
+    inset -2px -2px var(--w-shadow),
+    inset 2px 2px var(--w-light);
+  cursor: default;
+}
+
+.nobody-ctrl[data-close] {
+  margin-left: 3px;
+}
+
+.nobody-ctrl:active:not(:disabled) {
+  box-shadow:
+    inset -1px -1px var(--w-hi),
+    inset 1px 1px var(--w-dark),
+    inset -2px -2px var(--w-light),
+    inset 2px 2px var(--w-shadow);
+}
+
+.nobody-ctrl:active:not(:disabled) > svg {
+  transform: translate(1px, 1px);
+}
+
+.nobody-ctrl:focus-visible {
+  outline: 1px dotted #000;
+  outline-offset: -5px;
+}
+
+.nobody-ctrl:disabled {
+  color: var(--w-shadow);
+}
+
+.nobody-ctrl:disabled > svg {
+  filter: drop-shadow(1px 1px 0 var(--w-hi));
+}
+
+.nobody-body {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.nobody-window[data-minimized] .nobody-body {
+  display: none;
+}
+
+/* A sunken well (the scene, the card). */
+.nobody-well {
+  position: relative;
+  padding: 2px;
+  box-shadow:
+    inset -1px -1px var(--w-hi),
+    inset 1px 1px var(--w-shadow),
+    inset -2px -2px var(--w-light),
+    inset 2px 2px var(--w-dark);
+}
+
+/* A sunken status-bar field. */
+.nobody-field {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 1.2;
+  box-shadow:
+    inset 1px 1px var(--w-shadow),
+    inset -1px -1px var(--w-hi);
+}
+
+/* ── The select: the scene, then his card (beside it when there's room) ── */
+
+.nobody-panes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Phones: tall enough for him and his name; the card follows. Desktop:
+   the window fits the screen under the header (one screen from 1280×720). */
+.nobody-scene {
+  height: clamp(360px, 62svh, 470px);
+  color: #fff;
+}
+
+@media (min-width: 1024px) {
+  .nobody-scene {
+    height: clamp(330px, calc(100dvh - 16rem), 540px);
+  }
+}
+
+.nobody-info {
+  color: #fff;
+}
+
+@container (min-width: 520px) {
+  .nobody-panes {
+    flex-direction: row;
+  }
+
+  .nobody-scene {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .nobody-info {
+    flex: none;
+    width: clamp(200px, 36%, 280px);
+  }
+}
+
+.nobody-stage {
+  container-type: size;
+  position: relative;
+  isolation: isolate;
+  height: 100%;
+  overflow: hidden;
+  background-color: #2a0761;
+}
+
+.nobody-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 70% 58% at 50% 42%,
+      rgb(150 70 255 / 0.55) 0%,
+      rgb(110 40 220 / 0.25) 40%,
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 120% 95% at 50% 42%,
+      #6a22cf 0%,
+      #4c14a0 34%,
+      #300a6e 62%,
+      #16033a 100%
+    );
+}
+
+/* The canvas host; the canvas fills it. A drag turns him, a swipe up or
+   down still scrolls the page. */
+.nobody-host {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nobody-card {
+  height: 100%;
+  background: linear-gradient(180deg, #230a55 0%, #12042a 100%);
+}
+
+/* ── Type: the select's, in the site's mono (no extra font here) ── */
+
+/* Labels: cyan with a violet drop. */
+.nobody-tech {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: transparent;
+  background: linear-gradient(180deg, #ffffff 0%, #b9f9ff 45%, #74ecff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(1px 1px 0 rgb(var(--ps-violet)));
+}
+
+/* Numbers: cyan into violet with a violet outline (10 - 10 - 25). */
+.nobody-num {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: transparent;
+  background: linear-gradient(
+    180deg,
+    #d47cff 0%,
+    #b48cff 36%,
+    #82d6ff 60%,
+    #5ff8ff 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(1px 0 0 rgb(var(--ps-violet)))
+    drop-shadow(-1px 0 0 rgb(var(--ps-violet)))
+    drop-shadow(0 1px 0 rgb(var(--ps-violet)))
+    drop-shadow(0 -1px 0 rgb(var(--ps-violet)));
+}
+
+/* His name, in rainbow pixel letters (PixelWord.tsx): as wide as the
+   scene allows, never taller than its share of it. */
+.nobody-name {
+  width: min(264px, 64cqi, 50cqh);
+}
+
+.nobody-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-shadow: 1px 1px 0 rgb(var(--ps-ink));
+  background: linear-gradient(90deg, #ff3dd2 0%, #8a3cff 55%, transparent 100%);
+}
+
+/* Stat bars: ten slanted blocks, cyan to magenta, that pop in one by one. */
+.nobody-bar {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 3px;
+  transform: skewX(-14deg);
+}
+
+.nobody-seg {
+  height: 11px;
+  background: rgb(255 255 255 / 0.09);
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.35);
+}
+
+.nobody-seg[data-on] {
+  background: var(--seg);
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.55),
+    inset 0 -2px 0 rgb(0 0 0 / 0.3);
+}
+
+.nobody-seg-in {
+  animation: nobody-seg-in 1ms steps(1) both;
+}
+
+@keyframes nobody-seg-in {
+  from {
+    background: rgb(255 255 255 / 0.09);
+    box-shadow: none;
+  }
+}
+
+.nobody-blink {
+  animation: nobody-blink 1.05s steps(1, end) infinite;
+}
+
+@keyframes nobody-blink {
+  60% {
+    opacity: 0.5;
+  }
+}
+
+/* The about select's Select button (win98.module.css, `.button` with
+   `data-default`): grey, bevelled, Tahoma bold, a black outline as the
+   default button. */
+.nobody-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -457,14 +789,18 @@ html[data-intro='leave'] .intro {
   -webkit-font-smoothing: auto;
 }
 
-.nobody-button:active {
+.nobody-button:disabled {
+  cursor: default;
+}
+
+.nobody-button:active:not(:disabled) {
   box-shadow:
     0 0 0 1px var(--w-dark),
     inset 1px 1px var(--w-shadow),
     inset -1px -1px var(--w-shadow);
 }
 
-.nobody-button:active > * {
+.nobody-button:active:not(:disabled) > * {
   transform: translate(1px, 1px);
 }
 
@@ -477,10 +813,18 @@ html[data-intro='leave'] .intro {
   outline-offset: 3px;
 }
 
-/* "Nobody / selected!": pops in over the clown, holds, fades. No flash.
+/* "NOBODY / SELECTED!": pops in over the stage, holds, fades. No flash.
    (The select's banner, select.module.css.) */
 .nobody-banner {
-  animation: nobody-banner 1.9s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: nobody-banner 2s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.nobody-banner-name {
+  width: min(330px, 78cqi);
+}
+
+.nobody-banner-selected {
+  width: min(300px, 70cqi);
 }
 
 @keyframes nobody-banner {
