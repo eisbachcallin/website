@@ -17,15 +17,15 @@ import { useSyncExternalStore } from 'react'
  * a still pose) and stop asking for frames; played again, they carry on.
  * Layout never depends on it (the wall keeps its size, windows their place).
  *
- * Music (none yet; the "I WANT TO RAVE!" window is where hover music will
- * hook in, see AboutDesktop.tsx) and any other sound must:
- * - start only if soundAllowed() is true (and, as browsers require, from a
- *   user gesture),
- * - subscribeMotion() and stop or fade out as soon as soundAllowed() turns
- *   false (e.g. suspend its AudioContext or pause its <audio>),
- * - not start again by itself when play is pressed: only on the next
- *   gesture that asks for it.
- * The resident select's blips (select/sound.ts) do exactly this.
+ * Sound goes through the music engine (src/lib/audio.ts), which does this
+ * for everyone: as soon as soundAllowed() turns false it fades everything
+ * out and suspends its one AudioContext, so the loops hold their place;
+ * pressing play (a gesture, as browsers require) resumes whatever should be
+ * playing (the buddy's loop, say), and nothing else starts by itself. The
+ * site's mute (audio.ts setMuted) is the sound-only version of the same.
+ * Anything that makes sound must use the engine (play() for loops, its
+ * effects context for blips like select/sound.ts), never a context or
+ * <audio> of its own.
  */
 
 const KEY = 'ec-motion'

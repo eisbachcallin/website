@@ -179,8 +179,8 @@
     display: flex;
     flex-direction: column;
     /* At the bottom, room for the round display buttons fixed in the
-       bottom-left corner (pause and theme, two 40px buttons and their 8px
-       gap, Header.tsx), so the last line is never under them. */
+       bottom-left corner (here a row of three 40px buttons: mute, pause and
+       theme, Header.tsx), so the last line is never under them. */
     padding: calc(var(--top) + 4px) 12px
       calc(max(0.875rem, env(safe-area-inset-bottom)) + 6.25rem);
     overflow-y: auto;
@@ -247,8 +247,25 @@
     inset -1px -1px #ffffff;
 }
 
-/* The pink highlight block behind the words. It stays put on hover (music
-   on hover comes later, AboutDesktop.tsx). */
+/* The whole checkerboard is the button that keeps the music on (hovering
+   the window plays it too: AboutDesktop.tsx). */
+.raveButton {
+  width: 100%;
+  border: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.raveButton:focus-visible {
+  outline: 1px dotted #000;
+  outline-offset: -5px;
+}
+
+/* The pink highlight block behind the words. It stays put while the music
+   plays. */
 .rave {
   margin: 0;
   padding: 3px 10px 1px;

@@ -57,6 +57,30 @@ const GLYPHS = {
     '#.....#...',
     '#######...',
   ]),
+  /** A speaker and its sound waves (the buddy's mute button, sound on). */
+  speaker: bitmap([
+    '....#......',
+    '...##...#..',
+    '..###.#..#.',
+    '#####..#..#',
+    '#####..#..#',
+    '#####..#..#',
+    '..###.#..#.',
+    '...##...#..',
+    '....#......',
+  ]),
+  /** The speaker, crossed out (muted). */
+  speakerMuted: bitmap([
+    '....#......',
+    '...##......',
+    '..###.#...#',
+    '#####..#.#.',
+    '#####...#..',
+    '#####..#.#.',
+    '..###.#...#',
+    '...##......',
+    '....#......',
+  ]),
 }
 
 export type GlyphName = keyof typeof GLYPHS

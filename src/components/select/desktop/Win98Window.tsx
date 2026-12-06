@@ -51,6 +51,8 @@ export interface Win98WindowProps {
   onClose?(): void
   /** Any press or focus inside: bring it to the front. */
   onActivate?(): void
+  /** A mouse (or a hovering pen) came over the window, or left it. */
+  onHover?(over: boolean): void
   className?: string
   bodyClassName?: string
   style?: CSSProperties
@@ -77,6 +79,7 @@ export default function Win98Window({
   onMinimize,
   onClose,
   onActivate,
+  onHover,
   className,
   bodyClassName,
   style,
@@ -159,6 +162,18 @@ export default function Win98Window({
       data-maximized={maximized || undefined}
       onPointerDownCapture={onActivate}
       onFocusCapture={onActivate}
+      onPointerEnter={
+        onHover &&
+        ((e) => {
+          if (e.pointerType !== 'touch') onHover(true)
+        })
+      }
+      onPointerLeave={
+        onHover &&
+        ((e) => {
+          if (e.pointerType !== 'touch') onHover(false)
+        })
+      }
       className={clsx(styles.chrome, styles.window, className)}
       style={
         {

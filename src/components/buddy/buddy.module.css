@@ -181,8 +181,10 @@
   transition-delay: 0.45s, 0.45s;
 }
 
-/* A small × to send them home: on hover or focus (always, without hover). */
-.dismiss {
+/* A small × to send them home, and a speaker beside it that mutes their
+   music: on hover or focus (always, without hover). */
+.dismiss,
+.mute {
   position: absolute;
   top: 2px;
   right: 2px;
@@ -203,7 +205,12 @@
   transition: opacity 0.15s;
 }
 
-.dismiss:active {
+.mute {
+  right: 26px;
+}
+
+.dismiss:active,
+.mute:active {
   box-shadow:
     inset -1px -1px #fff,
     inset 1px 1px #0a0a0a,
@@ -211,20 +218,21 @@
     inset 2px 2px #808080;
 }
 
-.dismiss:focus-visible {
+.dismiss:focus-visible,
+.mute:focus-visible {
   outline: 1px dotted #000;
   outline-offset: -5px;
   opacity: 1;
 }
 
 /* Not while it's being dragged, and not left showing after a mouse click. */
-.buddy:not([data-dragging]):hover .dismiss,
-.buddy:not([data-dragging]):has(:focus-visible) .dismiss {
+.buddy:not([data-dragging]):hover :is(.dismiss, .mute),
+.buddy:not([data-dragging]):has(:focus-visible) :is(.dismiss, .mute) {
   opacity: 1;
 }
 
 @media (hover: none) {
-  .buddy:not([data-dragging]) .dismiss {
+  .buddy:not([data-dragging]) :is(.dismiss, .mute) {
     opacity: 0.85;
   }
 }
@@ -235,7 +243,8 @@
   }
 
   .tip,
-  .dismiss {
+  .dismiss,
+  .mute {
     transition: none;
   }
 

@@ -2,6 +2,7 @@
 
 import SortSwitch from '@/components/gallery/SortSwitch'
 import MotionToggle from '@/components/layout/MotionToggle'
+import MuteToggle from '@/components/layout/MuteToggle'
 import ThemeToggle from '@/components/layout/ThemeToggle'
 import clsx from 'clsx'
 import Link from 'next/link'
@@ -19,19 +20,24 @@ const isActive = (pathname: string, href: string) =>
     ? pathname === '/'
     : pathname === href || pathname.startsWith(`${href}/`)
 
-/** The small round glass buttons in the bottom-left corner. */
+/**
+ * The small round glass buttons in the bottom-left corner. The one hovered
+ * or focused comes forward, so its tooltip shows over its neighbours where
+ * they sit side by side.
+ */
 const roundButton =
-  'glass size-10 rounded-full border border-ink/10 shadow-[0_8px_30px_-12px_rgb(0_0_0/0.3)] transition-colors hover:bg-surface'
+  'glass size-10 rounded-full border border-ink/10 shadow-[0_8px_30px_-12px_rgb(0_0_0/0.3)] transition-colors hover:z-10 hover:bg-surface focus-visible:z-10'
 
 /**
  * The logo in the top-left corner, a glass bar with the three pages at the
  * top centre (the same size on every page), and the display controls in the
- * bottom-left corner: pause and the theme everywhere, the wall's order on the
- * homepage.
+ * bottom-left corner: mute, pause and the theme everywhere, the wall's order
+ * on the homepage.
  */
 export default function Header() {
   const pathname = usePathname()
   const home = pathname === '/'
+  const about = pathname === '/about'
   const active = navigation.findIndex((item) => isActive(pathname, item.href))
 
   return (
@@ -74,12 +80,14 @@ export default function Header() {
       </header>
 
       {/* A little stack in the bottom-left corner: the wall's order (on the
-          homepage), pause, and the theme at the bottom. On the homepage on
-          phones and tablets the flyer caption spans the bottom, so there it
-          sits just above the caption. On the other pages on phones, pause
-          and theme sit side by side instead, low in the corner, so they
-          cover less of the page scrolling under them (an event page's
-          ticket date). */}
+          homepage), mute and pause, and the theme at the bottom. On the
+          homepage on phones and tablets the flyer caption spans the bottom,
+          so there it sits just above the caption. On the other pages on
+          phones, mute, pause and theme sit side by side instead, low in the
+          corner, so they cover less of the page scrolling under them (an
+          event page's ticket date). So they do on /about at any size: its
+          text column ends just above them (desktop.module.css), and a
+          column of three would reach into its last line. */}
       <div
         role='group'
         aria-label='Display'
@@ -88,10 +96,14 @@ export default function Header() {
           'fixed left-[max(0.75rem,env(safe-area-inset-left))] z-30 flex gap-2 sm:left-[max(1.25rem,env(safe-area-inset-left))]',
           home
             ? 'bottom-[calc(max(0.875rem,env(safe-area-inset-bottom))+3rem)] flex-col lg:bottom-[max(0.875rem,env(safe-area-inset-bottom))]'
-            : 'bottom-[max(0.875rem,env(safe-area-inset-bottom))] flex-row sm:flex-col',
+            : clsx(
+                'bottom-[max(0.875rem,env(safe-area-inset-bottom))] flex-row',
+                !about && 'sm:flex-col',
+              ),
         )}
       >
         {home && <SortSwitch className={roundButton} />}
+        <MuteToggle className={roundButton} />
         <MotionToggle className={roundButton} />
         <ThemeToggle className={roundButton} />
       </div>

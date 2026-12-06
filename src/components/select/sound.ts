@@ -1,41 +1,47 @@
 /**
- * Menu blips for the character select, synthesised with WebAudio (no files).
- * Silent until `unlock()` runs inside a user gesture: browsers only let a
- * page make sound after someone has interacted with it. Silent, too, while
- * the visitor has paused motion and sound (src/lib/motion.ts): pausing cuts
- * off anything still ringing.
+ * Menu blips for the character select, synthesised with WebAudio (no files),
+ * on the site's one audio context (src/lib/audio.ts). Silent until
+ * `unlock()` runs inside a user gesture: browsers only let a page make sound
+ * after someone has interacted with it. Silent, too, while the site is
+ * muted (the speaker button, here or next to pause) or paused
+ * (src/lib/motion.ts): the engine fades its output and suspends, which also
+ * cuts off anything still ringing.
  */
 
-import { soundAllowed, subscribeMotion } from '@/lib/motion'
+import { effectsContext, effectsOutput, unlockAudio } from '@/lib/audio'
 
 export interface Blips {
-  /** Call from a pointer or key handler: starts the audio context. */
+  /** Call from a pointer or key handler: lets the audio context start. */
   unlock(): void
   /** The cursor moved to another resident. */
   cursor(): void
   /** A resident was picked: a short rising jingle. */
   select(): void
-  setMuted(muted: boolean): void
   dispose(): void
 }
 
-type AudioContextClass = typeof AudioContext
-
-export function createBlips(muted: boolean): Blips {
+export function createBlips(): Blips {
   let ctx: AudioContext | null = null
   let out: GainNode | null = null
-  let isMuted = muted
+  let filter: BiquadFilterNode | null = null
 
-  // Paused: stop at once (a held note rings for almost half a second).
-  const unsubscribe = subscribeMotion(() => {
-    if (!soundAllowed() && ctx?.state === 'running')
-      void ctx.suspend().catch(() => {})
-  })
-
+  /** The shared context and this select's own little chain into it. */
   function ready() {
-    if (!ctx || !out || isMuted || !soundAllowed()) return null
-    if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
-    return ctx
+    const audio = effectsContext()
+    const into = effectsOutput()
+    if (!audio || !into) return null
+    if (ctx !== audio || !out) {
+      // A gentle low-pass takes the fizz off the square waves.
+      filter?.disconnect()
+      filter = audio.createBiquadFilter()
+      filter.type = 'lowpass'
+      filter.frequency.value = 5200
+      out = audio.createGain()
+      out.gain.value = 0.5
+      out.connect(filter).connect(into)
+      ctx = audio
+    }
+    return audio
   }
 
   /** One square-wave note with a fast pitch drop: the PS1 menu tick. */
@@ -64,29 +70,7 @@ export function createBlips(muted: boolean): Blips {
 
   return {
     unlock() {
-      if (ctx) {
-        if (ctx.state === 'suspended' && soundAllowed())
-          void ctx.resume().catch(() => {})
-        return
-      }
-      try {
-        const Ctor =
-          window.AudioContext ??
-          (window as unknown as { webkitAudioContext?: AudioContextClass })
-            .webkitAudioContext
-        if (!Ctor) return
-        ctx = new Ctor()
-        // A gentle low-pass takes the fizz off the square waves.
-        const filter = ctx.createBiquadFilter()
-        filter.type = 'lowpass'
-        filter.frequency.value = 5200
-        out = ctx.createGain()
-        out.gain.value = 0.5
-        out.connect(filter).connect(ctx.destination)
-      } catch {
-        ctx = null
-        out = null
-      }
+      unlockAudio()
     },
     cursor() {
       const audio = ready()
@@ -107,14 +91,12 @@ export function createBlips(muted: boolean): Blips {
       note(t + 0.26, 1567.98, 0.42, 0.045, 'triangle')
       note(t, 130.81, 0.3, 0.1, 'triangle', 0.5)
     },
-    setMuted(next) {
-      isMuted = next
-    },
     dispose() {
-      unsubscribe()
-      void ctx?.close().catch(() => {})
-      ctx = null
+      out?.disconnect()
+      filter?.disconnect()
       out = null
+      filter = null
+      ctx = null
     },
   }
 }

@@ -343,6 +343,76 @@ export function rubberUnclamp(
   return v
 }
 
+/* ───────────────────────────── Sound ──────────────────────────── */
+
+/**
+ * A sound that comes from a poster (the About tile's music): how loud it
+ * sounds, 0–1, at `cells` from the middle of the wall. All of it right in
+ * the middle, then a gentle, smooth falloff,
+ *   floor + (1 − floor) · (1 − d / range)^shape,
+ * that meets `floor` at `range` cells, without a step, and stays there
+ * however far out. Not a number or Infinity (the poster isn't on the wall
+ * at all): 0.
+ *
+ * This is perceived loudness, not signal: see loudnessToGain.
+ */
+export function proximityLoudness(
+  cells: number,
+  floor: number,
+  range: number,
+  shape: number,
+): number {
+  if (!Number.isFinite(cells)) return 0
+  const k = range > 0 ? Math.max(0, 1 - Math.max(0, cells) / range) : 0
+  return floor + (1 - floor) * k ** shape
+}
+
+/**
+ * Half as loud is 10 dB less (the sone scale), so a sound that should
+ * sound `loudness` (0–1) as loud needs this much signal (linear amplitude,
+ * what a gain node takes): loudness^1.66. 0.5 → 0.32 (−10 dB), 0.1 → 0.022
+ * (−33 dB).
+ */
+export function loudnessToGain(loudness: number): number {
+  if (!(loudness > 0)) return 0
+  return Math.min(1, loudness) ** SONE_EXPONENT
+}
+
+/** log(10^−0.5) / log(0.5): −10 dB per halving of loudness. */
+const SONE_EXPONENT = Math.log2(10) / 2
+
+/**
+ * How far the nearest copy of the poster in grid slot `slot` is from a
+ * world point (the camera, say), in cells: across in cell widths, down in
+ * rows (the centre poster's neighbours are 1 and 1.12 away). Works off
+ * screen too, and allocates nothing: fine to call every frame.
+ */
+export function copyDistance(
+  slot: number,
+  x: number,
+  y: number,
+  lat: Lattice,
+): number {
+  const r0 = Math.round(y / lat.ch)
+  // Every row holds a copy every n cells, so the nearest one is never more
+  // than n/2 rows (cells) away.
+  const span = Math.ceil(lat.n / 2) + 1
+  let best = Infinity
+  for (let r = r0 - span; r <= r0 + span; r++) {
+    const dy = r - y / lat.ch
+    if (dy * dy >= best) continue
+    const base = mod(slot - lat.stride * r, lat.n) // c ≡ slot − stride·r (mod n)
+    const ideal = (x - r * lat.shear) / lat.cw
+    const m = Math.round((ideal - base) / lat.n)
+    for (let dm = -1; dm <= 1; dm++) {
+      const dx = base + (m + dm) * lat.n - ideal
+      const d = dx * dx + dy * dy
+      if (d < best) best = d
+    }
+  }
+  return Math.sqrt(best)
+}
+
 /** Tracks recent pointer samples and estimates release velocity (units/s). */
 export class VelocityTracker {
   private samples: { t: number; x: number; y: number }[] = []

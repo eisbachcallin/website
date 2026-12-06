@@ -4,8 +4,15 @@ import clsx from 'clsx'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
+import {
+  setChannelVolume,
+  setTileMusic,
+  trackFor,
+  type TrackId,
+} from '@/lib/audio'
 import { launchFlight } from '@/lib/flyerTransition'
 import { PixelIcon, type IconName } from '@/components/select/desktop/icons'
+import { CHARACTER_IDS, type CharacterId } from '@/components/select/types'
 import {
   GalleryEngine,
   type GalleryItem,
@@ -17,6 +24,7 @@ import type { AboutLive } from './aboutLive'
 import { paintAboutLoading } from './aboutTile'
 import FallbackGrid from './FallbackGrid'
 import { Dither } from './dither'
+import { loudnessToGain, proximityLoudness } from './math'
 import { paintSpecial, type SpecialKind } from './specials'
 import {
   GALLERY_STORAGE_KEY,
@@ -48,6 +56,39 @@ const MARKERS: Record<SpecialKind, { icon: IconName; label: string }> = {
   camp: { icon: 'camp', label: 'Camp' },
   teaser: { icon: 'pot', label: 'What’s next?' },
 }
+
+/**
+ * The About tile's music (see tileMusic in the component): how loud it
+ * sounds by how far the tile is from the middle of the wall, in cells
+ * (poster + gap): math.ts proximityLoudness(cells, TILE_FLOOR, TILE_RANGE,
+ * TILE_SHAPE), then loudnessToGain (10 dB per halving) for the channel's
+ * volume, under the engine's 50 % ceiling:
+ *
+ *   cells        sounds   volume   of full scale
+ *   0 (centre)   100 %    1.00      0 dB   0.50
+ *   1            70 %     0.55     −5 dB   0.28
+ *   1.8 (start)  49 %     0.31    −10 dB   0.15
+ *   2            44 %     0.26    −12 dB   0.13
+ *   2.5          33 %     0.16    −16 dB   0.08
+ *   3 and out    25 %     0.10    −20 dB   0.05 (off screen too)
+ *
+ * So it's never gone while the wall is a grid: a quiet tenth of the
+ * volume far away (audible, as asked, where a tenth of the loudness,
+ * −33 dB, was all but silent on laptop speakers), all of it in the middle.
+ * The wall starts with the tile 1.8 cells out (engine.ts SPECIAL_CELLS).
+ */
+const TILE_FLOOR = 0.25
+const TILE_RANGE = 3
+const TILE_SHAPE = 1.25
+/** Loudness steps (a 200th): finer than anyone hears, and no call per sub-pixel. */
+const TILE_STEPS = 200
+
+/**
+ * Who the About tile shows, picked at random once per visit and kept while
+ * the wall comes and goes: back on it, they're still in front (and their
+ * music plays even before the tile has been on screen).
+ */
+let tileFront: CharacterId | null = null
 
 /** Their hop, out of step with each other (seconds into it). */
 const HOP_DELAY: Record<SpecialKind, number> = {
@@ -183,6 +224,12 @@ export default function Gallery({ items, featured }: Props) {
     let aboutState: 'idle' | 'loading' | 'live' | 'failed' = 'idle'
     let aboutShown = false
     let aboutHovered = false
+    /** Who the tile shows (or will, once it runs): whose music it plays. */
+    tileFront ??=
+      CHARACTER_IDS[Math.floor(Math.random() * CHARACTER_IDS.length)]
+    let aboutFront: CharacterId = tileFront
+    /** How far the tile is from the middle, in cells (Infinity: in the date row). */
+    let aboutCells = Infinity
     let disposed = false
 
     let engine: GalleryEngine
@@ -269,7 +316,10 @@ export default function Gallery({ items, featured }: Props) {
 
     // The logo intro flashes the posters' outlines in where they will pop
     // in, and its wipe follows their pop-in.
-    const host = window as Window & { __ecGallery?: unknown }
+    const host = window as Window & {
+      __ecGallery?: unknown
+      __tileMusic?: unknown
+    }
     const api = {
       quads: () => engine.quads(),
       guides: () => engine.guides(),
@@ -320,7 +370,12 @@ export default function Gallery({ items, featured }: Props) {
           if (disposed) return
           about = createAboutLive({
             reducedMotion,
+            initial: aboutFront,
             onFrame: (c) => engine.updatePainted(aboutItem, c),
+            onFront: (id) => {
+              aboutFront = tileFront = id
+              tileMusic()
+            },
             onFail: aboutFailed,
           })
           aboutState = 'live'
@@ -344,6 +399,62 @@ export default function Gallery({ items, featured }: Props) {
           })
         : null
 
+    // The About tile's music (src/lib/audio.ts, the 'tile' channel): the
+    // loop of whoever it shows, louder the nearer the tile is to the middle
+    // of the wall (the curve and its table: TILE_FLOOR above), and never
+    // quite gone while the wall is a grid: a quiet floor from 3 cells out
+    // and off screen, so it's there to be found. It crossfades when the
+    // next resident (with another track) turns to the front, and keeps
+    // going (the last one's) if the live tile fails. Nothing in the date
+    // row or during the first-visit intro; it fades out when the wall is
+    // left. The engine reports the distance from its frame loop only while
+    // the wall moves (nothing runs at rest), and the audio engine does the
+    // rest: waits for the visitor's first gesture (a drag counts), follows
+    // the mute and the pause, never goes above 50 %, keeps playing in a
+    // background tab like the buddy's loop, and keeps the tile quiet while
+    // a buddy plays theirs.
+    let tileLoudness = 0
+    let tileTrack: TrackId | null = null
+    let tileVolume = 0
+    const tileMusic = () => {
+      const quiet =
+        disposed || document.documentElement.dataset.intro === 'play'
+      const level = quiet
+        ? 0
+        : proximityLoudness(aboutCells, TILE_FLOOR, TILE_RANGE, TILE_SHAPE)
+      tileLoudness = Math.round(level * TILE_STEPS) / TILE_STEPS
+      const volume = loudnessToGain(tileLoudness)
+      const track = volume > 0 ? trackFor(aboutFront) : null
+      if (track === tileTrack && (!track || volume === tileVolume)) return
+      // Coming in from silence: the channel takes the new volume at once
+      // (its last one may have been far louder) while the loop fades in.
+      if (track && !tileTrack) setChannelVolume('tile', volume, { glide: 0.03 })
+      tileTrack = track
+      tileVolume = volume
+      setTileMusic(track, volume)
+    }
+    const stopDistance =
+      aboutItem >= 0
+        ? engine.watchDistance(aboutItem, (cells) => {
+            aboutCells = cells
+            tileMusic()
+          })
+        : null
+    const tileHook =
+      process.env.NODE_ENV === 'production'
+        ? undefined
+        : {
+            /** Development: the About tile's music, for tests. */
+            state: () => ({
+              cells: aboutCells,
+              front: aboutFront,
+              loudness: tileLoudness,
+              track: tileTrack,
+              volume: tileVolume,
+            }),
+          }
+    if (tileHook) host.__tileMusic = tileHook
+
     const markers: Marker[] = []
     markerRefs.current.forEach((el, item) => markers.push({ item, el }))
     engine.setMarkers(markers, controlsRef.current)
@@ -365,6 +476,7 @@ export default function Gallery({ items, featured }: Props) {
         engine.releaseIntro()
         startDither()
       }
+      tileMusic()
       if (root.dataset.theme === theme) return
       theme = root.dataset.theme
       const colors = readColors()
@@ -397,6 +509,9 @@ export default function Gallery({ items, featured }: Props) {
       paintRun++
       disposed = true
       stopWatching?.()
+      stopDistance?.()
+      tileMusic()
+      if (host.__tileMusic === tileHook) delete host.__tileMusic
       about?.dispose()
       about = null
       aboutRef.current = null

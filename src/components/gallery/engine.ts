@@ -10,6 +10,7 @@ import {
   cellItem,
   chooseStride,
   clamp,
+  copyDistance,
   galleryOrder,
   HORIZON,
   lensAngle,
@@ -354,6 +355,11 @@ export class GalleryEngine {
     onChange: (shown: boolean) => void
     shown: boolean
   }>()
+  private distanceWatches = new Set<{
+    item: number
+    onChange: (cells: number) => void
+    cells: number
+  }>()
   private drag: Drag | null = null
   private tracker = new VelocityTracker()
   private wheelTimer: ReturnType<typeof setTimeout> | null = null
@@ -520,6 +526,25 @@ export class GalleryEngine {
     this.wake()
     return () => {
       this.watches.delete(watch)
+    }
+  }
+
+  /**
+   * Tells `onChange` how far an item is from the middle of the wall: from
+   * the camera to its nearest copy on the grid, in cells (a poster and its
+   * gap across, a row down: the centre poster's neighbours are 1 and 1.12
+   * away), on screen or not. On the way back from the date row, where it
+   * will land; in the date row and on the way there, Infinity (only flyers
+   * are in the row). Reported from the frame loop when it changes: at most
+   * once a frame while the wall moves, never while it rests. Starts with
+   * the next frame; returns the unsubscribe.
+   */
+  watchDistance(item: number, onChange: (cells: number) => void): () => void {
+    const watch = { item, onChange, cells: Infinity }
+    this.distanceWatches.add(watch)
+    this.wake()
+    return () => {
+      this.distanceWatches.delete(watch)
     }
   }
 
@@ -774,6 +799,7 @@ export class GalleryEngine {
   destroy() {
     this.destroyed = true
     this.watches.clear()
+    this.distanceWatches.clear()
     cancelAnimationFrame(this.raf)
     this.clearWheelTimer()
     if (this.blinkTimer) clearTimeout(this.blinkTimer)
@@ -1985,6 +2011,21 @@ export class GalleryEngine {
       if (shown === w.shown) continue
       w.shown = shown
       w.onChange(shown)
+    }
+    if (this.distanceWatches.size === 0) return
+    // The world plane, not the screen: the lens and the breathing zoom
+    // don't change how far a poster is.
+    const tr = this.transition
+    const grid = tr ? tr.target === 'grid' : this.phase === 'grid'
+    const x = tr ? tr.gridCam[0] : this.camX.value
+    const y = tr ? tr.gridCam[1] : this.camY.value
+    for (const w of this.distanceWatches) {
+      const cells = grid
+        ? copyDistance(this.slotOf[w.item], x, y, this.lat)
+        : Infinity
+      if (cells === w.cells || Math.abs(cells - w.cells) < 1e-3) continue
+      w.cells = cells
+      w.onChange(cells)
     }
   }
 

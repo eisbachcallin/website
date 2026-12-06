@@ -16,6 +16,9 @@ import {
   mod,
   nearestCell,
   nearestCopy,
+  proximityLoudness,
+  loudnessToGain,
+  copyDistance,
   rubberClamp,
   rimDistance,
   rubberUnclamp,
@@ -343,5 +346,86 @@ describe('spring', () => {
       return s.value
     }
     close(run(30), run(120), 1.5)
+  })
+})
+
+describe('sound from a poster', () => {
+  const level = (cells: number) => proximityLoudness(cells, 0.1, 3, 1.25)
+
+  it('is all there in the middle and settles on the floor from the range out', () => {
+    assert.equal(level(0), 1)
+    close(level(3), 0.1)
+    close(level(7.5), 0.1)
+    close(level(-1), 1)
+    assert.equal(level(Infinity), 0, 'not on the wall at all')
+    assert.equal(level(Number.NaN), 0)
+    close(proximityLoudness(2, 0.1, 0, 1.25), 0.1)
+  })
+
+  it('falls off gently and smoothly', () => {
+    close(level(1), 0.1 + 0.9 * (2 / 3) ** 1.25)
+    assert.ok(Math.abs(level(1) - 0.6) < 0.06, 'a neighbour: about 60 %')
+    assert.ok(Math.abs(level(2) - 0.35) < 0.04, 'two out: about a third')
+    let prev = 1
+    for (let i = 1; i < 60; i++) {
+      const v = level(i * 0.05)
+      assert.ok(v < prev && v > 0.1, 'keeps getting quieter, above the floor')
+      assert.ok(prev - v < 0.06, 'no steps')
+      prev = v
+    }
+    assert.ok(level(2.999) - 0.1 < 1e-3, 'meets the floor without a step')
+  })
+
+  it('turns loudness into signal at 10 dB per halving', () => {
+    assert.equal(loudnessToGain(1), 1)
+    assert.equal(loudnessToGain(0), 0)
+    assert.equal(loudnessToGain(-0.2), 0)
+    assert.equal(loudnessToGain(Number.NaN), 0)
+    assert.equal(loudnessToGain(2), 1)
+    const db = (g: number) => 20 * Math.log10(g)
+    close(db(loudnessToGain(0.5)), -10, 1e-9)
+    close(db(loudnessToGain(0.25)), -20, 1e-9)
+    close(db(loudnessToGain(0.1)), -33.22, 0.01)
+  })
+})
+
+describe('copyDistance', () => {
+  const n = 55
+  const stride = chooseStride(n, 1.4)
+  const lat: Lattice = { n, stride, cw: 100, ch: 140, shear: 50 }
+
+  it('is the distance to the nearest copy, in cells, by brute force', () => {
+    for (const [x, y] of [
+      [0, 0],
+      [37, -61],
+      [3333, -777],
+      [-12000, 9000],
+    ]) {
+      for (let slot = 0; slot < n; slot += 4) {
+        let brute = Infinity
+        const [c0, r0] = nearestCell(x, y, lat)
+        for (let rr = r0 - 40; rr <= r0 + 40; rr++) {
+          for (let cc = c0 - 80; cc <= c0 + 80; cc++) {
+            if (cellItem(cc, rr, lat) !== slot) continue
+            const [bx, by] = cellCenter(cc, rr, lat)
+            brute = Math.min(
+              brute,
+              Math.hypot((bx - x) / lat.cw, (by - y) / lat.ch),
+            )
+          }
+        }
+        close(copyDistance(slot, x, y, lat), brute, 1e-9)
+      }
+    }
+  })
+
+  it('counts a neighbour as about one cell', () => {
+    const slot = cellItem(0, 0, lat)
+    const [x, y] = cellCenter(0, 0, lat)
+    close(copyDistance(slot, x, y, lat), 0)
+    const [rx, ry] = cellCenter(-1, 0, lat)
+    close(copyDistance(slot, rx, ry, lat), 1)
+    const [dx, dy] = cellCenter(0, 1, lat)
+    close(copyDistance(slot, dx, dy, lat), Math.hypot(0.5, 1))
   })
 })

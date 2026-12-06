@@ -2,6 +2,7 @@
 
 import { OPEN_RESIDENTS } from '@/components/buddy/store'
 import type { Resident } from '@/config/residents'
+import { RAVE_TRACK, play, stop } from '@/lib/audio'
 import clsx from 'clsx'
 import {
   useCallback,
@@ -117,6 +118,53 @@ function onIconsKeyDown(e: KeyboardEvent<HTMLElement>) {
   best.focus()
 }
 
+/**
+ * The Urgent window's music (the 'rave' channel, src/lib/audio.ts): it plays
+ * while a mouse is over the window, and from a click (or tap, or Enter) on
+ * "I WANT TO RAVE!" until the next one, until the window is closed or
+ * rolled up, or the visitor leaves /about. The buddy's loop dips meanwhile;
+ * the select's music (the front resident's track) goes quiet, then returns.
+ */
+function useRaveMusic(open: boolean) {
+  const [hover, setHover] = useState(false)
+  /** Clicked on: keeps playing without the mouse. */
+  const [latched, setLatched] = useState(false)
+  /** Clicked off with the mouse still over it: quiet until it leaves. */
+  const [hushed, setHushed] = useState(false)
+  const on = open && (latched || (hover && !hushed))
+
+  useEffect(() => {
+    if (on) play('rave', RAVE_TRACK, { volume: 1 })
+    else stop('rave')
+  }, [on])
+  // Leaving /about.
+  useEffect(() => () => stop('rave'), [])
+
+  return {
+    on,
+    latched,
+    onHover(over: boolean) {
+      setHover(over)
+      if (!over) setHushed(false)
+    },
+    toggle() {
+      if (latched) {
+        setLatched(false)
+        setHushed(hover)
+      } else {
+        setLatched(true)
+        setHushed(false)
+      }
+    },
+    /** Closed or rolled up: it ends here (and a closed window has no mouse over it). */
+    reset(closed: boolean) {
+      setLatched(false)
+      setHushed(false)
+      if (closed) setHover(false)
+    },
+  }
+}
+
 /** Bring a window's keyboard focus in, once it's (back) on screen. */
 function focusWindow(id: WinId) {
   requestAnimationFrame(() =>
@@ -173,6 +221,7 @@ export default function AboutDesktop({ residents }: { residents: Resident[] }) {
 
   const select = state.select
   const urgent = state.urgent
+  const rave = useRaveMusic(!urgent.closed && !urgent.min)
 
   /** An icon opens its window: back from closed or rolled up, in front, focused. */
   const openWin = useCallback(
@@ -311,7 +360,12 @@ export default function AboutDesktop({ residents }: { residents: Resident[] }) {
           className={styles.selectWin}
           style={{ zIndex: z('select') }}
         >
-          <ResidentSelect residents={residents} startId={startId} />
+          {/* The front resident's track plays while it's open (not rolled up). */}
+          <ResidentSelect
+            residents={residents}
+            startId={startId}
+            music={!select.min}
+          />
         </Win98Window>
       )}
 
@@ -324,25 +378,42 @@ export default function AboutDesktop({ residents }: { residents: Resident[] }) {
           place={desktop ? urgent.place : undefined}
           onPlace={placeUrgent}
           minimized={!!urgent.min}
-          onMinimize={() => updateWin('urgent', { min: !urgent.min })}
+          onMinimize={() => {
+            if (!urgent.min) rave.reset(false)
+            updateWin('urgent', { min: !urgent.min })
+          }}
           onClose={() => {
+            rave.reset(true)
             flushSync(() => updateWin('urgent', { closed: true }))
             focusIcon(raveIcon.current, 'select')
           }}
           onActivate={() => front('urgent')}
+          onHover={rave.onHover}
           className={styles.urgentWin}
           style={{ zIndex: z('urgent') }}
         >
-          <div className={styles.checker}>
-            {/* Blinks, like on the flyer (not while motion is paused: the
-                pause button is how to stop it). Music on hover comes later:
-                it hooks in on this element (data-hover-music), nothing plays
-                yet, and it may only play while soundAllowed() says so
-                (src/lib/motion.ts). */}
-            <p className={styles.rave} data-hover-music=''>
+          {/* Music while the mouse is over the window; a click (a tap on
+              phones) keeps it on until the next click (useRaveMusic). The
+              text blinks, like on the flyer (not while motion is paused:
+              the pause button is how to stop it, and it silences the music
+              too). */}
+          <button
+            type='button'
+            aria-pressed={rave.latched}
+            title={
+              rave.latched
+                ? 'Click to stop the music'
+                : 'Click to keep the music playing'
+            }
+            onClick={rave.toggle}
+            data-hover-music=''
+            data-playing={rave.on || undefined}
+            className={clsx(styles.checker, styles.raveButton)}
+          >
+            <span className={styles.rave}>
               <span className={styles.raveText}>I WANT TO RAVE!</span>
-            </p>
-          </div>
+            </span>
+          </button>
         </Win98Window>
       )}
     </div>

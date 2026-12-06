@@ -2,6 +2,7 @@
 
 import { Glyph } from '@/components/select/desktop/glyphs'
 import { isSecret } from '@/components/select/types'
+import { setBuddyMusic, setBuddyMuted, useBuddyMuted } from '@/lib/audio'
 import clsx from 'clsx'
 import { usePathname, useRouter } from 'next/navigation'
 import {
@@ -76,10 +77,12 @@ function clamp(x: number, y: number, size: number, vw?: number, vh?: number) {
 
 /**
  * The resident picked on /about, following the visitor around the site: a
- * small 3D figure idling in a corner. Drag it anywhere; a click (or Enter)
- * goes back to the residents; × sends it home. Mounted once in the root
- * layout, so it stays put across pages. The secret one (Nobody, picked on
- * a 404 page) goes back to a page that doesn't exist instead.
+ * small 3D figure idling in a corner, with their own looping music. Drag it
+ * anywhere; a click (or Enter) goes back to the residents; the speaker
+ * mutes their music (remembered), × sends them home. Mounted once in the
+ * root layout, so it stays put (and the music keeps playing) across pages.
+ * The secret one (Nobody, picked on a 404 page) goes back to a page that
+ * doesn't exist instead.
  */
 export default function Buddy() {
   const buddy = useSyncExternalStore(subscribeBuddy, readBuddy, () => null)
@@ -106,6 +109,7 @@ function BuddyFigure({ buddy }: { buddy: BuddyState }) {
   const [failed, setFailed] = useState(false)
   const [ready, setReady] = useState(false)
   const [pop] = useState(pickedJustNow)
+  const musicMuted = useBuddyMuted()
   const reduced = useSyncExternalStore(
     subscribeReduced,
     () => window.matchMedia(REDUCED).matches,
@@ -150,6 +154,15 @@ function BuddyFigure({ buddy }: { buddy: BuddyState }) {
       stageRef.current = null
     }
   }, [buddy.id, reduced, pop])
+
+  // Their own loop, while they're here (src/lib/audio.ts: it starts on the
+  // first gesture after a reload, crossfades to the next one picked, fades
+  // out when they're sent home).
+  useEffect(() => {
+    if (failed) return
+    setBuddyMusic(buddy.id)
+    return () => setBuddyMusic(null)
+  }, [buddy.id, failed])
 
   // A smaller window shows the buddy pulled back on screen, but only in
   // this window: the saved spot is shared by every open tab (localStorage),
@@ -329,6 +342,20 @@ function BuddyFigure({ buddy }: { buddy: BuddyState }) {
         {buddy.name} · {secret ? 'click to go nowhere' : 'click to visit'}, drag
         to move
       </span>
+      <button
+        type='button'
+        aria-label={`Mute ${buddy.name}’s music`}
+        aria-pressed={musicMuted}
+        title={
+          musicMuted
+            ? `Play ${buddy.name}’s music`
+            : `Mute ${buddy.name}’s music`
+        }
+        onClick={() => setBuddyMuted(!musicMuted)}
+        className={styles.mute}
+      >
+        <Glyph name={musicMuted ? 'speakerMuted' : 'speaker'} />
+      </button>
       <button
         type='button'
         aria-label={`Dismiss ${buddy.name}`}

@@ -4,7 +4,8 @@
  * times a second. No stats, no bio: the turntable, whoever is in front,
  * their name in its own style and ◄ ►. Every few seconds it turns to the
  * next resident, who does their move on landing (not while the pointer is
- * on the tile).
+ * on the tile). Whoever is in front is also whose music the wall plays
+ * (onFront; see Gallery.tsx).
  *
  * Loaded with a dynamic import the first time the tile is on screen, so
  * three.js and the models stay out of the wall's own code. It only draws
@@ -55,8 +56,18 @@ export interface AboutLive {
 export interface AboutLiveOptions {
   /** The OS asked for reduced motion when it was made: the characters hold a still pose. */
   reducedMotion: boolean
+  /**
+   * Who's in front at first. The wall picks (and remembers) them, since it
+   * plays their music before the tile has ever been on screen.
+   */
+  initial: CharacterId
   /** A new frame is in `canvas`. */
   onFrame(canvas: HTMLCanvasElement): void
+  /**
+   * Someone else is in front in the picture now (their name just changed),
+   * starting with the first frame: whose music the tile plays.
+   */
+  onFront?(front: CharacterId): void
   /** It can't run (no WebGL, the GPU let go, an error): show the old tile. */
   onFail(): void
 }
@@ -119,8 +130,6 @@ const VIOLET = '#6b1fd6'
 const CYAN = '#5ff2ff'
 
 const byId = new Map(residents.map((r) => [r.id, r]))
-/** Who was in front when the wall was left: back on it, they still are. */
-let lastFront = -1
 const pad2 = (n: number) => String(n).padStart(2, '0')
 
 /** A stepped, pixel-art triangle pointing left (or right), like the about page's ◄ ►. */
@@ -234,13 +243,12 @@ export function createAboutLive(options: AboutLiveOptions): AboutLive {
   let clock = 0
   let nameAt = -1
   let shownName = -1
+  /** Who onFront last told about. */
+  let toldFront = -1
   /** Motion paused or reduced: nothing moves by itself. */
   let still = !motionAllowed()
 
-  const initial =
-    lastFront >= 0
-      ? lastFront
-      : Math.floor(Math.random() * CHARACTER_IDS.length)
+  const initial = Math.max(0, CHARACTER_IDS.indexOf(options.initial))
   const stage: OffscreenSelectStage = createOffscreenSelectStage({
     width: RW,
     height: RH,
@@ -454,6 +462,10 @@ export function createAboutLive(options: AboutLiveOptions): AboutLive {
           compose()
           hasFrame = true
           options.onFrame(canvas)
+          if (shownName !== toldFront) {
+            toldFront = shownName
+            options.onFront?.(CHARACTER_IDS[shownName])
+          }
           frames++
           spent3d += rendered - started
           spent2d += performance.now() - rendered
@@ -562,7 +574,6 @@ export function createAboutLive(options: AboutLiveOptions): AboutLive {
     dispose() {
       if (dead) return
       dead = true
-      if (hasFrame) lastFront = stage.front
       clearTimeout(timer)
       timer = 0
       document.removeEventListener('visibilitychange', onVisibility)

@@ -7,6 +7,13 @@ import {
   subscribeBuddy,
 } from '@/components/buddy/store'
 import type { Resident } from '@/config/residents'
+import {
+  claimSelectMusic,
+  setMuted,
+  trackFor,
+  useMuted,
+  type SelectMusic,
+} from '@/lib/audio'
 import { motionAllowed, useMotionAllowed, useMotionPaused } from '@/lib/motion'
 import clsx from 'clsx'
 import {
@@ -38,10 +45,14 @@ type Status = 'loading' | 'ready' | 'fallback'
 
 const N = CHARACTER_IDS.length
 const REDUCED = '(prefers-reduced-motion: reduce)'
-const MUTE_KEY = 'ec-select-muted'
 /** The select move and the banner, then the buddy appears. */
 const BUDDY_AFTER = 950
 const BANNER_FOR = 1900
+/**
+ * The front resident's track follows once the ring has rested on them this
+ * long (ms), so spinning past someone doesn't flash their track.
+ */
+const MUSIC_SETTLE = 160
 const mod = (n: number, m: number) => ((n % m) + m) % m
 
 /** Asks for a throwaway WebGL 2 context (and hands it straight back). */
@@ -59,36 +70,6 @@ function subscribeReduced(onChange: () => void) {
   const media = window.matchMedia(REDUCED)
   media.addEventListener('change', onChange)
   return () => media.removeEventListener('change', onChange)
-}
-
-// Mute is remembered across visits. Storage may be blocked; then it lasts
-// as long as the page does.
-let mutedHere = false
-const muteListeners = new Set<() => void>()
-
-function readMuted() {
-  try {
-    const stored = localStorage.getItem(MUTE_KEY)
-    if (stored !== null) return stored === '1'
-  } catch {}
-  return mutedHere
-}
-
-function writeMuted(muted: boolean) {
-  mutedHere = muted
-  try {
-    localStorage.setItem(MUTE_KEY, muted ? '1' : '0')
-  } catch {}
-  for (const listener of muteListeners) listener()
-}
-
-function subscribeMuted(onChange: () => void) {
-  muteListeners.add(onChange)
-  window.addEventListener('storage', onChange)
-  return () => {
-    muteListeners.delete(onChange)
-    window.removeEventListener('storage', onChange)
-  }
 }
 
 /** Focus is somewhere the arrow keys already mean something. */
@@ -113,14 +94,22 @@ function ownsEnter(el: Element | null) {
  * picks them: their move, a "<NAME> SELECTED!" moment, and then a small
  * version of them follows the visitor around the site. three.js loads after
  * paint; without WebGL 2 the residents show as a plain list.
+ *
+ * Music: whoever is in front plays their own track (src/config/music.ts),
+ * in place of the buddy's loop (claimSelectMusic in src/lib/audio.ts), and
+ * picking them hands it on to the buddy without a seam. It stops when the
+ * select goes (or `music` turns off) and the buddy's loop comes back.
  */
 export default function ResidentSelect({
   residents,
   startId,
+  music = true,
 }: {
   residents: Resident[]
   /** Who's in front when it mounts, unless the URL names someone. */
   startId?: string
+  /** Play the front resident's track (off while the window is rolled up). */
+  music?: boolean
 }) {
   // The ring's order is the characters' order.
   const ordered = useMemo(
@@ -136,6 +125,9 @@ export default function ResidentSelect({
   const frameRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<SelectStage | null>(null)
   const blipsRef = useRef<Blips | null>(null)
+  const musicRef = useRef<SelectMusic | null>(null)
+  /** The front resident's track has played since this select mounted. */
+  const musicStarted = useRef(false)
   const indexRef = useRef(0)
   const onScreenRef = useRef(false)
   const liveTimer = useRef(0)
@@ -161,9 +153,10 @@ export default function ResidentSelect({
     () => false,
   )
   const motion = useMotionAllowed()
-  /** Paused motion silences the select too; its own mute stays as it was. */
+  /** Paused motion silences the select too; the mute stays as it was. */
   const paused = useMotionPaused()
-  const muted = useSyncExternalStore(subscribeMuted, readMuted, () => false)
+  /** The site's mute: the status bar's speaker is the same switch. */
+  const muted = useMuted()
   const buddy = useSyncExternalStore(subscribeBuddy, readBuddy, () => null)
 
   const resident = ordered[index]
@@ -224,16 +217,26 @@ export default function ResidentSelect({
     bannerTimer.current = window.setTimeout(() => setBanner(null), BANNER_FOR)
   }, [ordered, unlock])
 
-  // Sound: silent until the first interaction; mute is remembered.
+  // Sound: silent until the first interaction, and while the site is muted.
   useEffect(() => {
-    const blips = createBlips(readMuted())
+    const blips = createBlips()
     blipsRef.current = blips
     return () => {
       blips.dispose()
       blipsRef.current = null
     }
   }, [])
-  useEffect(() => blipsRef.current?.setMuted(muted), [muted])
+
+  // The front resident's music, for as long as the select is here.
+  useEffect(() => {
+    const claim = claimSelectMusic()
+    musicRef.current = claim
+    return () => {
+      claim.release()
+      musicRef.current = null
+      musicStarted.current = false
+    }
+  }, [])
 
   // Each name has its own face, fetched when first shown: once the page has
   // settled, fetch the rest, so turning the ring never flashes a fallback.
@@ -299,6 +302,26 @@ export default function ResidentSelect({
     // Only on mount: later turns come in as events.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ordered, showFront])
+
+  // Whoever is in front plays their track (not the plain list's fallback).
+  // It reads indexRef, which the effect above has just pointed at the
+  // starting resident (the URL's, or the buddy's), so the first render's
+  // placeholder never sounds. On arrival it starts at once; after that a
+  // new track waits for the ring to rest (meanwhile the last one goes on).
+  useEffect(() => {
+    const claim = musicRef.current
+    if (!claim) return
+    const front = ordered[indexRef.current]
+    const track =
+      music && status !== 'fallback' && front ? trackFor(front.id) : null
+    if (!track || track === claim.track || !musicStarted.current) {
+      claim.set(track)
+      if (track) musicStarted.current = true
+      return
+    }
+    const t = window.setTimeout(() => claim.set(track), MUSIC_SETTLE)
+    return () => window.clearTimeout(t)
+  }, [music, status, index, ordered])
 
   // The 3D stage, loaded after paint. Reduced motion is baked into the
   // characters, so a change rebuilds it.
@@ -623,10 +646,12 @@ export default function ResidentSelect({
         </article>
       </div>
 
-      {/* A classic status bar: the sound, and how to play. */}
+      {/* A classic status bar: the sound, and how to play. The speaker is
+          the site's mute (the same as the button next to pause), so there's
+          one mute for the blips and all the music. While motion and sound
+          are paused (the site's button) it shows off and can't be switched;
+          the mute is kept for after. */}
       <div className={styles.status}>
-        {/* While motion and sound are paused (the site's button) it shows
-            off and can't be switched; its own setting is kept for after. */}
         <button
           type='button'
           aria-pressed={!muted && !paused}
@@ -635,21 +660,28 @@ export default function ResidentSelect({
             paused
               ? 'Sound paused: press play to hear it'
               : muted
-                ? 'Sound off'
-                : 'Sound on'
+                ? 'Sound off (for the whole site)'
+                : 'Sound on (for the whole site)'
           }
           disabled={paused}
           onClick={() => {
-            writeMuted(!muted)
+            setMuted(!muted)
             if (muted) {
               unlock()
-              blipsRef.current?.setMuted(false)
               blipsRef.current?.cursor()
             }
           }}
           className={clsx(win.field, styles.sound)}
         >
-          <SpeakerIcon muted={muted || paused} />
+          {/* Both, the right one picked by html[data-mute] (set before the
+              first paint: MuteToggle.tsx) and the pause's html[data-motion],
+              so it's right before React has hydrated too. */}
+          <span className='contents [html[data-motion=paused]_&]:hidden [html[data-mute]_&]:hidden'>
+            <SpeakerIcon muted={false} />
+          </span>
+          <span className='hidden [html[data-motion=paused]_&]:contents [html[data-mute]_&]:contents'>
+            <SpeakerIcon muted />
+          </span>
         </button>
         <p
           id='select-hint'
