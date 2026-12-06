@@ -11,8 +11,6 @@
     "test": "node --test --experimental-strip-types src/**/*.test.ts"
   },
   "dependencies": {
-    "@ory/client": "^1.22.15",
-    "@supabase/supabase-js": "^2.89.0",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
     "next": "16.4.6",
@@ -23,12 +21,10 @@
     "rehype-autolink-headings": "^7.1.0",
     "rehype-slug": "^6.0.0",
     "remark-gfm": "^4.0.1",
-    "resend": "^6.9.4",
     "three": "0.187.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@tailwindcss/forms": "^0.5.10",
     "@tailwindcss/typography": "^0.5.20",
     "@types/node": "^24.19.4",
     "@types/react": "^19.3.3",

@@ -1,4 +1,3 @@
-import forms from '@tailwindcss/forms'
 import typography from '@tailwindcss/typography'
 import { fontFamily } from 'tailwindcss/defaultTheme'
 
@@ -8,7 +7,6 @@ const token = (name) => `rgb(var(--c-${name}) / <alpha-value>)`
 /** @type {import('tailwindcss').Config} */
 const config = {
   content: [
-    './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
     './src/components/**/*.{js,ts,jsx,tsx,mdx}',
     './src/app/**/*.{js,ts,jsx,tsx,mdx}',
   ],
@@ -24,30 +22,6 @@ const config = {
         accent: token('accent'), // links, highlights, stickers
         'on-accent': token('on-accent'), // text on accent
       },
-      // Legacy names (used by the camp/admin pages), mapped onto the tokens above.
-      backgroundColor: {
-        default: token('paper'),
-        invert: token('ink'),
-      },
-      borderColor: {
-        default: token('frame'),
-        invert: token('paper'),
-      },
-      textColor: {
-        default: token('ink'),
-        invert: token('paper'),
-        onaccent: token('on-accent'),
-      },
-      stroke: {
-        default: token('frame'),
-        invert: token('paper'),
-        accent: token('accent'),
-      },
-      fill: {
-        default: token('ink'),
-        invert: token('paper'),
-        accent: token('accent'),
-      },
       fontFamily: {
         sans: ['var(--font-sans)', ...fontFamily.sans],
         // Titles only: Inter, always with tight tracking and leading.
@@ -56,9 +30,6 @@ const config = {
       },
       aspectRatio: {
         din: '1 / 1.4142',
-      },
-      maxWidth: {
-        max: '180rem',
       },
       typography: (theme) => ({
         DEFAULT: {
@@ -98,7 +69,7 @@ const config = {
       }),
     },
   },
-  plugins: [typography, forms],
+  plugins: [typography],
 }
 
 export default config
