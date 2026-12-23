@@ -27,12 +27,12 @@ export interface Wipe {
  */
 const LAG_MS = 50
 /** How far (ms of the front's travel) a slice's edge strays from it. */
-const JAG_MS = 32
+const JAG_MS = 16
 /** The slice-displacement burst: how long, and how far (share of a cell). */
-const BURST_MS = 300
-const SHIFT = 0.07
+const BURST_MS = 240
+const SHIFT = 0.035
 /** The glitch re-rolls this often. */
-const STEP_MS = 40
+const STEP_MS = 80
 /** Without the gallery: the front reaches the far corners in this long. */
 const PLAIN_MS = 380
 /** ...and how big a "cell" is then, as a share of the screen's short side. */
@@ -198,13 +198,13 @@ export function createWipe(canvas: HTMLCanvasElement): Wipe | null {
         const at =
           t +
           JAG_MS *
-            (0.6 * (hash(b, 1) * 2 - 1) + 0.4 * (hash(b, step + 2) * 2 - 1))
+            (0.7 * (hash(b, 1) * 2 - 1) + 0.3 * (hash(b, step + 2) * 2 - 1))
         const l = edge(xs, arrive, at, 1)
         const open = l !== undefined
         const r = open ? edge(xs, arrive, at, -1) : undefined
         // During the burst, some slices slide sideways (hole and all).
         const shift =
-          burst > 0 && hash(b, step + 3) < 0.3
+          burst > 0 && hash(b, step + 3) < 0.15
             ? (hash(b, step + 4) * 2 - 1) * SHIFT * cw * burst
             : 0
         const left = open ? (l ?? -Infinity) + shift : w
@@ -219,7 +219,7 @@ export function createWipe(canvas: HTMLCanvasElement): Wipe | null {
         if (shift) {
           // A slipped slice catches a little colour.
           ctx.fillStyle =
-            b % 2 ? 'rgba(255, 43, 214, 0.1)' : 'rgba(0, 229, 255, 0.08)'
+            b % 2 ? 'rgba(255, 43, 214, 0.06)' : 'rgba(0, 229, 255, 0.05)'
           if (left > 0) ctx.fillRect(0, y0, Math.min(left, w), bh)
           if (right < w) ctx.fillRect(right, y0, w - right, bh)
         }

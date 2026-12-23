@@ -1,7 +1,7 @@
 /**
  * The intro's second act, on a plain 2D canvas (so it works without WebGL):
- * the poster outlines flash in all at once with a short glitch (two hard
- * flickers, an RGB split that closes up, a few slipped sideways) and then
+ * the poster outlines flash in all at once with a short glitch (one hard
+ * flicker, an RGB split that closes up, a few slipped sideways) and then
  * hold solid, right where the gallery's posters will pop in. Once the page
  * has shown, they glitch out.
  */
@@ -22,16 +22,13 @@ export interface Outlines {
 
 const LINE_WIDTH = 2
 /** The glitch re-rolls this often. */
-const STEP_MS = 30
-/** The flash's hard flickers: dark for these stretches (shares of FLASH_MS). */
-const DARK: [number, number][] = [
-  [0.2, 0.32],
-  [0.52, 0.62],
-]
+const STEP_MS = 50
+/** The flash's hard flicker: dark for this stretch (a share of FLASH_MS). */
+const DARK: [number, number][] = [[0.3, 0.4]]
 /** The RGB split at the start of the flash, px. */
-const SPLIT = 6
-const MAGENTA = 'rgba(255, 43, 214, 0.9)'
-const CYAN = 'rgba(0, 229, 255, 0.9)'
+const SPLIT = 3
+const MAGENTA = 'rgba(255, 43, 214, 0.6)'
+const CYAN = 'rgba(0, 229, 255, 0.6)'
 
 /** Returns null when the 2D canvas isn't there. */
 export function createOutlines(canvas: HTMLCanvasElement): Outlines | null {
@@ -78,12 +75,12 @@ export function createOutlines(canvas: HTMLCanvasElement): Outlines | null {
           // Going: each flickers off more and more often as `out` grows,
           // and some slip sideways on the way.
           if (hash(i, step) < out) return
-          if (hash(i, step + 5000) < 0.3) {
-            dx = (hash(i, step + 9000) * 2 - 1) * (6 + 18 * out)
+          if (hash(i, step + 5000) < 0.2) {
+            dx = (hash(i, step + 9000) * 2 - 1) * (3 + 9 * out)
           }
-        } else if (flashing && hash(i, step) < 0.35) {
+        } else if (flashing && hash(i, step) < 0.2) {
           // Arriving: a few slip sideways for a moment.
-          dx = (hash(i, step + 500) < 0.5 ? -1 : 1) * (10 + 16 * (1 - p))
+          dx = (hash(i, step + 500) < 0.5 ? -1 : 1) * (5 + 8 * (1 - p))
         }
         if (split > 0.5) {
           ctx.strokeStyle = MAGENTA

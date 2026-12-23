@@ -153,7 +153,7 @@ const STAGGER_MS = 20
 const STAGGER_MAX_MS = 380
 const INTRO_MAX_CELLS = 8
 const INTRO_ZETA = 0.69 // ~5% overshoot
-const GLITCH_S = 0.34 // how long a poster glitches while it pops in
+const GLITCH_S = 0.22 // how long a poster glitches while it pops in
 /** A clicked flyer's page that never came (a cancelled navigation): fade the wall back. */
 const DEPART_UNDO_MS = 8000
 const FOIL_TILT = (3.5 * Math.PI) / 180 // hover tilt (the event page uses 9°)
@@ -2336,11 +2336,11 @@ export class GalleryEngine {
     if (!this.still && at >= 0) {
       const age = this.introClock - at
       if (age < GLITCH_S) {
-        // Fading, flickering: on for a couple of frames, off for one.
+        // Fading, now and then dipping a little (a soft flicker, no strobe).
         const flick = Math.sin(
-          (item + 1) * 91.7 + Math.floor(age / 0.045) * 12.9,
+          (item + 1) * 91.7 + Math.floor(age / 0.08) * 12.9,
         )
-        glitch = (1 - age / GLITCH_S) * (flick > -0.3 ? 1 : 0.2)
+        glitch = (1 - age / GLITCH_S) * (flick > -0.5 ? 1 : 0.6)
       }
     }
     let fx: DrawTile['fx']

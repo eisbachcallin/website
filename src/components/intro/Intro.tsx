@@ -178,15 +178,15 @@ export default function Intro() {
 
     /** The logo going out: flicker, jitter, an RGB split and a squash. */
     const glitchLogo = (k: number, t: number) => {
-      const step = Math.floor(t / 35)
-      const flicker = hash(step, 3) < 0.3 ? 0.35 : 1
-      const jx = (hash(step, 1) * 2 - 1) * 14 * Math.sqrt(k)
-      const split = (2 + 7 * k).toFixed(1)
+      const step = Math.floor(t / 60)
+      const flicker = hash(step, 3) < 0.2 ? 0.6 : 1
+      const jx = (hash(step, 1) * 2 - 1) * 7 * Math.sqrt(k)
+      const split = (1 + 3.5 * k).toFixed(1)
       stage.style.opacity = ((1 - k) * flicker).toFixed(3)
-      stage.style.transform = `translateX(${jx.toFixed(1)}px) scale(${(1 + 0.08 * k).toFixed(3)}, ${(1 - 0.55 * k * k).toFixed(3)})`
+      stage.style.transform = `translateX(${jx.toFixed(1)}px) scale(${(1 + 0.04 * k).toFixed(3)}, ${(1 - 0.3 * k * k).toFixed(3)})`
       stage.style.setProperty(
         '--intro-split',
-        `drop-shadow(${split}px 0 0 rgb(255 43 214 / 0.8)) drop-shadow(-${split}px 0 0 rgb(0 229 255 / 0.8))`,
+        `drop-shadow(${split}px 0 0 rgb(255 43 214 / 0.6)) drop-shadow(-${split}px 0 0 rgb(0 229 255 / 0.6))`,
       )
     }
 

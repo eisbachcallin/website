@@ -215,15 +215,16 @@ void main() {
   // Still loading: a faint grey card.
   vec3 empty = mix(uBg, uInk, 0.07);
   vec3 col = empty;
-  // Pop-in glitch: a few horizontal slices jump sideways, colours split.
+  // Pop-in glitch: a few horizontal slices slip sideways, colours split a
+  // little. It re-rolls 12 times a second, slow enough not to strobe.
   vec2 uv = vUv;
   float split = 0.0;
+  float glitchStep = floor(uTime * 12.0);
   if (uGlitch > 0.0) {
-    float frame = floor(uTime * 30.0);
-    float band = floor(vUv.y * 18.0);
-    float on = step(0.6, hash(vec2(band + uSeed * 3.1, frame)));
-    uv.x += (hash(vec2(band * 1.7, frame + uSeed)) - 0.5) * 0.18 * uGlitch * on;
-    split = 0.02 * uGlitch;
+    float band = floor(vUv.y * 14.0);
+    float on = step(0.7, hash(vec2(band + uSeed * 3.1, glitchStep)));
+    uv.x += (hash(vec2(band * 1.7, glitchStep + uSeed)) - 0.5) * 0.09 * uGlitch * on;
+    split = 0.01 * uGlitch;
   }
   if (uTexMix > 0.0) {
     vec2 tuv = uUvRect.xy + uv * uUvRect.zw;
@@ -237,8 +238,8 @@ void main() {
     col = mix(empty, tex, uTexMix);
   }
   if (uGlitch > 0.0) {
-    float scan = hash(vec2(floor(vUv.y * 140.0), floor(uTime * 30.0) + uSeed));
-    col += (scan - 0.5) * 0.12 * uGlitch;
+    float scan = hash(vec2(floor(vUv.y * 140.0), glitchStep + uSeed));
+    col += (scan - 0.5) * 0.06 * uGlitch;
   }
   // Holographic foil + glare under the pointer, like the event page's flyer.
   if (uFoil.x > 0.0) {
