@@ -34,7 +34,7 @@ import {
 } from '@/components/layout/InfoPanel'
 import DitherBackdrop from './DitherBackdrop'
 import styles from './EventStage.module.css'
-import InteractiveFlyer from './InteractiveFlyer'
+import InteractiveFlyer, { type FlyerSide } from './InteractiveFlyer'
 import { landFlight, type Landing } from './landFlight'
 
 /** Hidden or shown info, remembered for the session across event pages. */
@@ -85,6 +85,8 @@ interface EventStageProps {
   cover: string
   width: number
   height: number
+  /** The flyer's back, if it has one. */
+  back?: FlyerSide
   /** e.g. 'Fri 12 Jun 2026', under the flyer in the zoom view. */
   caption: string
   /** The info column: title, ticket, write-up. */
@@ -104,6 +106,7 @@ export default function EventStage({
   cover,
   width,
   height,
+  back,
   caption,
   children,
 }: EventStageProps) {
@@ -254,6 +257,7 @@ export default function EventStage({
               src={cover}
               width={width}
               height={height}
+              back={back}
               title={title}
               caption={caption}
             />

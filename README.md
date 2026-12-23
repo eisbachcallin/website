@@ -23,6 +23,7 @@ the URL (`/2026-10-09`).
 ---
 date: 2026-10-09
 cover: '/2026-10-09.png' # the flyer, placed in /public
+back: '/2026-10-09-01.png' # optional: the flyer's back
 mdxMeta:
   title: 'Eisbach Callin presents …'
   description: 'Sunny Red, Feierwerk, Hansastraße 39, Munich'
@@ -39,6 +40,10 @@ Optional text about the night.
 />
 <RenderArtists artists={[{ name: 'Miso' }, { name: 'Noise Colors' }]} />
 ```
+
+A flyer printed on both sides can add its `back` (one, at most). The wall only
+ever shows the `cover`; the event page starts on it too and gets an "Other side"
+button that turns the flyer over. Zoom shows whichever side is up.
 
 The frontmatter is checked when the site builds (`src/lib/events.ts`); a missing
 or misspelled field fails the build with a message naming the file. The MDX body

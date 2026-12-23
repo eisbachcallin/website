@@ -1,6 +1,7 @@
 'use client'
 
-import { motionAllowed } from '@/lib/motion'
+import { motionAllowed, subscribeMotion } from '@/lib/motion'
+import clsx from 'clsx'
 import Image from 'next/image'
 import {
   useEffect,
@@ -8,13 +9,18 @@ import {
   useState,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
+  type Ref,
 } from 'react'
+import { springEasing } from './spring'
 
 /** Degrees the flyer leans towards the pointer at its edges. */
 const MAX_TILT = 9
 const BOUNCY = 'cubic-bezier(0.34, 1.56, 0.64, 1)'
 /** Zoom inside the lightbox. */
 const LOUPE = 2.4
+/** Turning the flyer over; half way it shrinks a little, against the perspective. */
+const TURN_MS = 600
+const TURN_DIP = 0.86
 /**
  * Shown size, see EventStage.module.css: split screen, as tall as the screen
  * allows (also when it grows into the middle); otherwise the column width.
@@ -30,7 +36,7 @@ const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
 // never re-renders while you play with it.
 const CARD: CSSProperties = {
   transform:
-    'perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(var(--s, 1))',
+    'perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) rotateY(var(--turn, 0deg)) scale(var(--s, 1))',
 }
 // A white glare that follows the pointer...
 const GLARE: CSSProperties = {
@@ -47,10 +53,15 @@ const FOIL: CSSProperties = {
   mixBlendMode: 'color-dodge',
 }
 
-interface InteractiveFlyerProps {
+export interface FlyerSide {
   src: string
   width: number
   height: number
+}
+
+interface InteractiveFlyerProps extends FlyerSide {
+  /** The flyer's back, if it has one: an "Other side" button turns it over. */
+  back?: FlyerSide
   title: string
   /** Shown under the flyer in the lightbox, e.g. 'Fri 10 Oct 2025'. */
   caption: string
@@ -60,29 +71,44 @@ type Opening = { from: DOMRect; placeholder: string }
 
 /**
  * The flyer as a thing to play with: it leans towards the pointer with a
- * holographic glare, and opens full screen on click (Escape closes).
- * Reduced or paused motion keeps it flat and skips the flying. Fills its
- * parent, which has the flyer's aspect ratio.
+ * holographic glare, and opens full screen on click (Escape closes). With a
+ * back, it turns over like a card. Reduced or paused motion keeps it flat
+ * and skips the flying and turning. Fills its parent, which has the front's
+ * aspect ratio.
  */
 export default function InteractiveFlyer({
   src,
   width,
   height,
+  back,
   title,
   caption,
 }: InteractiveFlyerProps) {
   const stageRef = useRef<HTMLButtonElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
-  const imageRef = useRef<HTMLImageElement>(null)
+  const frontRef = useRef<HTMLImageElement>(null)
+  const backRef = useRef<HTMLImageElement>(null)
   const frame = useRef(0)
+  const turning = useRef<Animation | null>(null)
+  const [turned, setTurned] = useState(false)
   const [opening, setOpening] = useState<Opening | null>(null)
+  const shown = turned && back ? back : { src, width, height }
 
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
+
+  // Paused mid-turn: land on the side it was turning to.
+  useEffect(
+    () =>
+      subscribeMotion(() => {
+        if (!motionAllowed()) turning.current?.finish()
+      }),
+    [],
+  )
 
   function tiltTowards(event: ReactPointerEvent) {
     const stage = stageRef.current
     const card = cardRef.current
-    if (!stage || !card || reducedMotion()) return
+    if (!stage || !card || reducedMotion() || turning.current) return
     const box = stage.getBoundingClientRect()
     const x = clamp01((event.clientX - box.left) / box.width)
     const y = clamp01((event.clientY - box.top) / box.height)
@@ -117,8 +143,44 @@ export default function InteractiveFlyer({
     settle()
     setOpening({
       from: stage.getBoundingClientRect(),
-      placeholder: imageRef.current?.currentSrc ?? '',
+      placeholder: (turned ? backRef : frontRef).current?.currentSrc ?? '',
     })
+  }
+
+  function turnOver() {
+    const next = !turned
+    setTurned(next)
+    const card = cardRef.current
+    if (!card) return
+    settle()
+    // Not the card's transition: the animation below turns it, or it swaps.
+    card.dataset.turning = ''
+    card.style.setProperty('--turn', next ? '180deg' : '0deg')
+    // Clicked again mid-turn: back the way it came.
+    if (turning.current) {
+      turning.current.reverse()
+      return
+    }
+    if (reducedMotion()) {
+      // Flush styles so the swap skips the transition.
+      card.getBoundingClientRect()
+      delete card.dataset.turning
+      return
+    }
+    const at = (deg: number, scale = 1) => ({
+      transform: `perspective(1100px) rotateY(${deg}deg) scale(${scale})`,
+    })
+    const from = next ? 0 : 180
+    const animation = card.animate(
+      [at(from), at(90, TURN_DIP), at(180 - from)],
+      { duration: TURN_MS, easing: springEasing() },
+    )
+    turning.current = animation
+    const done = () => {
+      turning.current = null
+      delete card.dataset.turning
+    }
+    animation.finished.then(done, done)
   }
 
   return (
@@ -136,7 +198,7 @@ export default function InteractiveFlyer({
         onPointerCancel={settle}
         onPointerLeave={settle}
         // Starts with the visible "Zoom" badge's word (label in name).
-        aria-label={`Zoom the flyer to full screen: ${title}`}
+        aria-label={`Zoom the flyer${turned ? '’s other side' : ''} to full screen: ${title}`}
         aria-haspopup='dialog'
         className='group/flyer relative block size-full cursor-zoom-in rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-4 focus-visible:ring-offset-paper'
       >
@@ -144,60 +206,140 @@ export default function InteractiveFlyer({
           ref={cardRef}
           data-flyer-card
           style={CARD}
-          className='group/card relative size-full shadow-[0_30px_60px_-34px_rgb(0_0_0/0.45)] transition-[transform,box-shadow] duration-700 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform data-[tilt]:shadow-[0_40px_70px_-30px_rgb(0_0_0/0.55)] data-[tilt]:duration-150 data-[tilt]:ease-out data-[tilt]:[--s:1.025] motion-reduce:transition-none dark:shadow-[0_30px_60px_-30px_rgb(0_0_0/0.8)]'
+          className={clsx(
+            'group/card relative size-full shadow-[0_30px_60px_-34px_rgb(0_0_0/0.45)] transition-[transform,box-shadow] duration-700 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform data-[tilt]:shadow-[0_40px_70px_-30px_rgb(0_0_0/0.55)] data-[tilt]:duration-150 data-[tilt]:ease-out data-[tilt]:[--s:1.025] data-[turning]:[transition-property:box-shadow] motion-reduce:transition-none dark:shadow-[0_30px_60px_-30px_rgb(0_0_0/0.8)]',
+            back && '[transform-style:preserve-3d]',
+          )}
         >
-          <Image
-            ref={imageRef}
-            preload
-            src={src}
-            width={width}
-            height={height}
+          <Face
+            side={{ src, width, height }}
             alt={`Flyer: ${title}`}
-            sizes={SIZES}
-            className='block size-full bg-surface object-cover'
+            imageRef={frontRef}
+            twoSided={!!back}
           />
-          <span
-            aria-hidden
-            style={FOIL}
-            className='pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500 group-data-[tilt]/card:opacity-40'
-          />
-          <span
-            aria-hidden
-            style={GLARE}
-            className='pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500 group-data-[tilt]/card:opacity-100'
-          />
-          <span
-            aria-hidden
-            className='glass pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full border border-ink/10 px-3 py-1.5 text-sm font-medium text-ink opacity-0 shadow-[0_6px_20px_-8px_rgb(0_0_0/0.4)] transition duration-300 group-hover/flyer:opacity-100 group-focus-visible/flyer:opacity-100 [@media(hover:none)]:opacity-100'
-          >
-            <svg
-              viewBox='0 0 20 20'
-              className='size-4'
-              fill='none'
-              stroke='currentColor'
-              strokeWidth='1.8'
-              strokeLinecap='round'
-            >
-              <circle cx='8.5' cy='8.5' r='5.5' />
-              <path d='m12.7 12.7 4.3 4.3M8.5 6v5M6 8.5h5' />
-            </svg>
-            Zoom
-          </span>
+          {back && (
+            <Face
+              side={back}
+              alt={`Flyer, other side: ${title}`}
+              imageRef={backRef}
+              twoSided
+              back
+              away={!turned}
+            />
+          )}
         </div>
       </button>
 
+      {back && (
+        <button
+          type='button'
+          onClick={turnOver}
+          // Clear of the "Zoom" badge bottom right.
+          className='glass absolute bottom-3 left-3 z-10 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-ink/10 pl-3 pr-3.5 text-[13px] font-medium text-ink shadow-[0_6px_20px_-8px_rgb(0_0_0/0.4)] transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent [@media(min-width:768px)_and_(min-aspect-ratio:4/5)]:left-1/2 [@media(min-width:768px)_and_(min-aspect-ratio:4/5)]:-translate-x-1/2'
+        >
+          <svg
+            viewBox='0 0 20 20'
+            aria-hidden
+            className={clsx(
+              'size-4 transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none',
+              turned && 'rotate-180',
+            )}
+            fill='none'
+            stroke='currentColor'
+            strokeWidth='1.7'
+            strokeLinecap='round'
+            strokeLinejoin='round'
+          >
+            <path d='M2.5 10a7.5 7.5 0 0 1 7.5-7.5 8.1 8.1 0 0 1 5.6 2.3l1.9 1.9m0-4.2v4.2h-4.2M17.5 10a7.5 7.5 0 0 1-7.5 7.5 8.1 8.1 0 0 1-5.6-2.3l-1.9-1.9m4.2 0H2.5v4.2' />
+          </svg>
+          <span aria-live='polite'>{turned ? 'Front side' : 'Other side'}</span>
+        </button>
+      )}
+
       {opening && (
         <Lightbox
-          src={src}
-          width={width}
-          height={height}
+          {...shown}
           title={title}
           caption={caption}
+          otherSide={turned}
           opening={opening}
           onClosed={() => setOpening(null)}
         />
       )}
     </>
+  )
+}
+
+/** One side of the card: the flyer, its foil and glare, the "Zoom" badge. */
+function Face({
+  side,
+  alt,
+  imageRef,
+  twoSided,
+  back,
+  away,
+}: {
+  side: FlyerSide
+  alt: string
+  imageRef: Ref<HTMLImageElement>
+  /** Each side hides while it faces away. */
+  twoSided?: boolean
+  /** Turned round, behind the front; loads lazily. */
+  back?: boolean
+  /** Facing away and not turning: not painted, so never the page's LCP. */
+  away?: boolean
+}) {
+  return (
+    <div
+      className={clsx(
+        'size-full',
+        twoSided && '[backface-visibility:hidden]',
+        back ? 'absolute inset-0 [transform:rotateY(180deg)]' : 'relative',
+        away && 'invisible group-data-[turning]/card:visible',
+      )}
+    >
+      <Image
+        ref={imageRef}
+        preload={!back}
+        src={side.src}
+        width={side.width}
+        height={side.height}
+        alt={alt}
+        sizes={SIZES}
+        className={clsx(
+          'block size-full bg-surface',
+          // A back of another shape isn't cropped.
+          back ? 'object-contain' : 'object-cover',
+        )}
+      />
+      <span
+        aria-hidden
+        style={FOIL}
+        className='pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500 group-data-[tilt]/card:opacity-40'
+      />
+      <span
+        aria-hidden
+        style={GLARE}
+        className='pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500 group-data-[tilt]/card:opacity-100'
+      />
+      <span
+        aria-hidden
+        className='glass pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full border border-ink/10 px-3 py-1.5 text-sm font-medium text-ink opacity-0 shadow-[0_6px_20px_-8px_rgb(0_0_0/0.4)] transition duration-300 group-hover/flyer:opacity-100 group-focus-visible/flyer:opacity-100 [@media(hover:none)]:opacity-100'
+      >
+        <svg
+          viewBox='0 0 20 20'
+          className='size-4'
+          fill='none'
+          stroke='currentColor'
+          strokeWidth='1.8'
+          strokeLinecap='round'
+        >
+          <circle cx='8.5' cy='8.5' r='5.5' />
+          <path d='m12.7 12.7 4.3 4.3M8.5 6v5M6 8.5h5' />
+        </svg>
+        Zoom
+      </span>
+    </div>
   )
 }
 
@@ -211,9 +353,14 @@ function Lightbox({
   height,
   title,
   caption,
+  otherSide,
   opening,
   onClosed,
-}: InteractiveFlyerProps & {
+}: FlyerSide & {
+  title: string
+  caption: string
+  /** Showing the flyer's back. */
+  otherSide: boolean
   opening: Opening
   onClosed: () => void
 }) {
@@ -297,7 +444,7 @@ function Lightbox({
   return (
     <dialog
       ref={dialogRef}
-      aria-label={`Flyer: ${title}`}
+      aria-label={`Flyer${otherSide ? ', other side' : ''}: ${title}`}
       onClose={onClosed}
       onCancel={(e) => {
         e.preventDefault()
@@ -371,6 +518,7 @@ function Lightbox({
 
       <p className='mt-4 flex max-w-full flex-wrap items-baseline justify-center gap-x-3 gap-y-1 text-center text-sm'>
         <span className='font-semibold'>{title}</span>
+        {otherSide && <span className='text-muted'>Other side</span>}
         <span className='font-mono tabular-nums text-muted'>{caption}</span>
         <span className='hidden text-muted [@media(hover:hover)]:inline'>
           {zoomed ? 'Move to look around' : 'Click to zoom'} · Esc to close

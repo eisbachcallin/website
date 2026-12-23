@@ -15,8 +15,10 @@ const EVENTS_DIR = path.join(process.cwd(), 'src', 'content', 'events')
 const eventFrontmatterSchema = z.object({
   // `date: 2026-06-12` (unquoted YAML) arrives as a string; normalise to an ISO timestamp.
   date: z.coerce.date().transform((d) => d.toISOString()),
-  // Path of the flyer inside /public, e.g. '/2026-06-12.png'
+  // Path of the flyer (its front) inside /public, e.g. '/2026-06-12.png'
   cover: z.string().startsWith('/'),
+  // Its back, if it has one: only the event page shows it.
+  back: z.string().startsWith('/').optional(),
   mdxMeta: z.object({
     title: z.string().min(1),
     description: z.string().min(1),

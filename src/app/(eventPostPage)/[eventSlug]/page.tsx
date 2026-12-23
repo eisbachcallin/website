@@ -57,6 +57,9 @@ export default async function EventPostPage({ params }: Props) {
   const descriptionIsVenue =
     facts.location && description.startsWith(facts.location.venueName)
   const size = await readImageSize(event.cover)
+  const back = event.back
+    ? { src: event.back, ...(await readImageSize(event.back)) }
+    : undefined
 
   return (
     <EventStage
@@ -65,6 +68,7 @@ export default async function EventPostPage({ params }: Props) {
       cover={event.cover}
       width={size.width}
       height={size.height}
+      back={back}
       caption={formatEventDate(event.date)}
     >
       {/* No eyebrow: the ticket right under the title carries the date. */}
@@ -89,14 +93,20 @@ export default async function EventPostPage({ params }: Props) {
       {facts.body ? (
         <RenderMdx source={facts.body} />
       ) : (
-        <ArchiveNote oldest={number === 1} />
+        <ArchiveNote oldest={number === 1} twoSided={!!back} />
       )}
     </EventStage>
   )
 }
 
 /** In place of a write-up: most events are just a flyer. */
-function ArchiveNote({ oldest }: { oldest: boolean }) {
+function ArchiveNote({
+  oldest,
+  twoSided,
+}: {
+  oldest: boolean
+  twoSided: boolean
+}) {
   return (
     <Section
       label={
@@ -106,7 +116,9 @@ function ArchiveNote({ oldest }: { oldest: boolean }) {
       <Body>
         {oldest
           ? 'Eisbach Callin has been going since 2010, and this is the earliest poster that survived. '
-          : 'No lineup or write-up survived from this night, only the poster. '}
+          : twoSided
+            ? 'No lineup or write-up survived from this night, only the flyer, printed on both sides. '
+            : 'No lineup or write-up survived from this night, only the poster. '}
         Click it for a closer look. If you were there, you know.
       </Body>
       <Tagline className='pt-1.5'>
