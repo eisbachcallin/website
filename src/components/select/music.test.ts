@@ -4,6 +4,7 @@ import { describe, it } from 'node:test'
 import {
   CHARACTER_TRACKS,
   RAVE_TRACK,
+  TILE_TRACK,
   TRACKS,
   isTrackId,
   trackFor,
@@ -25,6 +26,7 @@ describe('music registry', () => {
     assert.equal(trackFor('miso'), 'breathe')
     assert.equal(trackFor('nobody'), 'boom')
     assert.equal(RAVE_TRACK, 'breathe')
+    assert.equal(TILE_TRACK, 'breathe')
   })
 
   it('knows nothing about unknown ids', () => {

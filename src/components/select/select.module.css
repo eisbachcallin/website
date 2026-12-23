@@ -415,31 +415,9 @@
   font-size: 12px;
 }
 
-.sound {
-  justify-content: center;
-  min-width: 34px;
-  cursor: pointer;
-  background: none;
-}
-
-.sound:focus-visible {
-  outline: 1px dotted #000;
-  outline-offset: -4px;
-}
-
-/* Motion and sound paused (the site's button): shown off, greyed out. */
-.sound:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-
 @media (pointer: coarse) {
   .status > * {
     min-height: 34px;
-  }
-
-  .sound {
-    min-width: 44px;
   }
 }
 

@@ -4,12 +4,7 @@ import clsx from 'clsx'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
-import {
-  setChannelVolume,
-  setTileMusic,
-  trackFor,
-  type TrackId,
-} from '@/lib/audio'
+import { setTileMusic } from '@/lib/audio'
 import { launchFlight } from '@/lib/flyerTransition'
 import { PixelIcon, type IconName } from '@/components/select/desktop/icons'
 import { CHARACTER_IDS, type CharacterId } from '@/components/select/types'
@@ -52,10 +47,11 @@ const MARKERS: Record<SpecialKind, { icon: IconName; label: string }> = {
 }
 
 /**
- * The About tile's music by the tile's distance from the middle of the wall,
- * in cells (poster + gap): proximityLoudness(cells, TILE_FLOOR, TILE_RANGE,
- * TILE_SHAPE), then loudnessToGain (10 dB per halving) for the channel's
- * volume, under the audio engine's 50 % ceiling:
+ * The About tile's music (one track, whoever it shows) by the tile's
+ * distance from the middle of the wall, in cells (poster + gap):
+ * proximityLoudness(cells, TILE_FLOOR, TILE_RANGE, TILE_SHAPE), then
+ * loudnessToGain (10 dB per halving) for the channel's volume, under the
+ * audio engine's 50 % ceiling:
  *
  *   cells        sounds   volume   of full scale
  *   0 (centre)   100 %    1.00      0 dB   0.50
@@ -75,10 +71,7 @@ const TILE_SHAPE = 1.25
 /** Loudness is rounded to 1/200 so sub-pixel moves don't call the audio engine. */
 const TILE_STEPS = 200
 
-/**
- * Who the About tile shows: picked once per visit and kept across remounts,
- * so their music can play before the tile has been on screen.
- */
+/** Who the About tile shows: picked once per visit, kept across remounts. */
 let tileFront: CharacterId | null = null
 
 /** Animation offsets (s) so the markers don't hop in step. */
@@ -210,10 +203,9 @@ export default function Gallery({ items, featured }: Props) {
     let aboutState: 'idle' | 'loading' | 'live' | 'failed' = 'idle'
     let aboutShown = false
     let aboutHovered = false
-    /** Who the tile shows, and so whose music plays. */
     tileFront ??=
       CHARACTER_IDS[Math.floor(Math.random() * CHARACTER_IDS.length)]
-    let aboutFront: CharacterId = tileFront
+    const aboutStart = tileFront
     /** How far the tile is from the middle, in cells (Infinity: in the date row). */
     let aboutCells = Infinity
     let disposed = false
@@ -350,11 +342,10 @@ export default function Gallery({ items, featured }: Props) {
           if (disposed) return
           about = createAboutLive({
             reducedMotion,
-            initial: aboutFront,
+            initial: aboutStart,
             onFrame: (c) => engine.updatePainted(aboutItem, c),
             onFront: (id) => {
-              aboutFront = tileFront = id
-              tileMusic()
+              tileFront = id
             },
             onFail: aboutFailed,
           })
@@ -379,12 +370,11 @@ export default function Gallery({ items, featured }: Props) {
           })
         : null
 
-    // The About tile's music on the 'tile' channel: the front resident's loop,
-    // louder nearer the middle (see TILE_FLOOR). Silent in the date row, during
-    // the intro and once the wall is left. The engine reports the distance only
-    // while the wall moves; src/lib/audio.ts handles the first gesture, mute,
-    // pause and staying quiet while a buddy plays.
-    let tileTrack: TrackId | null = null
+    // The About tile's music on the 'tile' channel: one loop, louder nearer
+    // the middle (see TILE_FLOOR). Silent in the date row, during the intro
+    // and once the wall is left. The engine reports the distance only while
+    // the wall moves; src/lib/audio.ts handles the first gesture, the mute
+    // and staying quiet while a buddy plays.
     let tileVolume = 0
     const tileMusic = () => {
       const quiet =
@@ -392,16 +382,10 @@ export default function Gallery({ items, featured }: Props) {
       const level = quiet
         ? 0
         : proximityLoudness(aboutCells, TILE_FLOOR, TILE_RANGE, TILE_SHAPE)
-      const loudness = Math.round(level * TILE_STEPS) / TILE_STEPS
-      const volume = loudnessToGain(loudness)
-      const track = volume > 0 ? trackFor(aboutFront) : null
-      if (track === tileTrack && (!track || volume === tileVolume)) return
-      // Coming in from silence: the channel takes the new volume at once
-      // (its last one may have been far louder) while the loop fades in.
-      if (track && !tileTrack) setChannelVolume('tile', volume, { glide: 0.03 })
-      tileTrack = track
+      const volume = loudnessToGain(Math.round(level * TILE_STEPS) / TILE_STEPS)
+      if (volume === tileVolume) return
       tileVolume = volume
-      setTileMusic(track, volume)
+      setTileMusic(volume)
     }
     const stopDistance =
       aboutItem >= 0

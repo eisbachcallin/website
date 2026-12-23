@@ -1,12 +1,12 @@
 import {
   RAVE_TRACK,
+  TILE_TRACK,
   TRACKS,
   isTrackId,
   trackFor,
   type Track,
   type TrackId,
 } from '@/config/music'
-import { soundAllowed, subscribeMotion } from '@/lib/motion'
 import { useSyncExternalStore } from 'react'
 
 /**
@@ -14,7 +14,7 @@ import { useSyncExternalStore } from 'react'
  * named channels, mixed by one Web Audio graph.
  *
  * Channels (one loop each at a time):
- * - 'buddy': the buddy's loop (Buddy.tsx; its own mute, see setBuddyMuted).
+ * - 'buddy': the buddy's loop (Buddy.tsx).
  * - 'tile':  the homepage's About tile; silent while a buddy is selected.
  * - 'rave':  the "I WANT TO RAVE!" window on /about (hover, or a tap).
  * - 'page':  a page's own music, one page at a time.
@@ -24,8 +24,12 @@ import { useSyncExternalStore } from 'react'
  *
  * A character select (the Resident Select, the 404's Nobody) takes over the
  * 'buddy' channel while it claims it (claimSelectMusic), so the buddy's loop
- * is replaced, not mixed under it, and a shared track never restarts. The
- * buddy's mute doesn't silence a select; the site-wide mute and the pause do.
+ * is replaced, not mixed under it, and a shared track never restarts.
+ *
+ * The site-wide mute (MuteToggle) is the one sound switch; pausing motion
+ * doesn't silence anything. Sound must go through here (play() for loops,
+ * effectsContext() for blips), never a context or <audio> of its own, so
+ * the mute reaches it.
  *
  * Every export is safe to call on the server, where it does nothing.
  *
@@ -38,8 +42,8 @@ import { useSyncExternalStore } from 'react'
  * - Loops are gapless: decoded buffers looped sample-accurately, with the
  *   encoder's silent edges cut off (src/config/music.ts).
  * - Never louder than MAX_VOLUME; loops heard at once share it (reconcile).
- * - Mute and pause fade everything out and suspend the context, so loops
- *   hold their place; sound back on resumes whatever should be playing.
+ * - Mute fades everything out and suspends the context, so loops hold
+ *   their place; unmuting resumes whatever should be playing.
  * - A loop that restarts on the same channel within RESUME_WITHIN picks up
  *   where it left off.
  * - Background tabs keep playing; leaving the page (pagehide) stops it.
@@ -81,7 +85,6 @@ const BACKGROUND: Record<Channel, boolean> = {
   page: false,
 }
 const MUTE_KEY = 'ec-mute'
-const BUDDY_MUTE_KEY = 'ec-buddy-mute'
 /** Decoded tracks kept around while nothing plays them. */
 const SPARE = 1
 /** Nothing playing for this long: the context sleeps (ms). */
@@ -181,7 +184,7 @@ const channels = Object.fromEntries(
 ) as Record<Channel, ChannelState>
 
 let ctx: AudioContext | null = null
-/** Mute/pause gate: 1 or 0; everything goes through it. */
+/** Mute gate: 1 or 0; everything goes through it. */
 let out: GainNode | null = null
 let outRamp: Ramp | null = null
 /** The soundtracks' ceiling: MAX_VOLUME. */
@@ -200,12 +203,11 @@ const failed = new Set<TrackId>()
 const claims: { track: TrackId | null }[] = []
 
 let muted: boolean | null = null
-let buddyMuted: boolean | null = null
 /** A trusted gesture has happened (for browsers without navigator.userActivation). */
 let gestured = false
 /** The page is being left (or sits in the back/forward cache). */
 let leaving = false
-/** Was sound on (not muted, not paused) at the last check? */
+/** Was sound on (not muted, not leaving) at the last check? */
 let wasAudible: boolean | null = null
 let scheduled = false
 let idleTimer = 0
@@ -234,9 +236,9 @@ function notify() {
   for (const cb of listeners) cb()
 }
 
-/** Not muted, not paused, not leaving. */
+/** Not muted, not leaving. */
 function audible() {
-  return !isMuted() && soundAllowed() && !leaving
+  return !isMuted() && !leaving
 }
 
 /** navigator.userActivation, where the browser has it. */
@@ -257,16 +259,15 @@ function selectTrack(): TrackId | null {
   return null
 }
 
-/** What actually plays on a channel, given the mutes and the rules. */
+/** What actually plays on a channel, given the rules. */
 function effective(name: Channel): TrackId | null {
   const ch = channels[name]
-  // A select's music stands in for the buddy's loop (whatever its mute).
+  // A select's music stands in for the buddy's loop.
   if (name === 'buddy') {
     const shown = selectTrack()
     if (shown) return shown
   }
   if (!ch.want || failed.has(ch.want)) return null
-  if (name === 'buddy' && isBuddyMuted()) return null
   if (name === 'tile' && (channels.buddy.want || selectTrack())) return null
   return ch.want
 }
@@ -620,7 +621,7 @@ function reconcile() {
   armIdle()
 }
 
-/** Mute or pause changed (or the page is being left). */
+/** Mute changed (or the page is being left). */
 function onAudibleChange() {
   const on = audible()
   if (on === wasAudible) return
@@ -675,17 +676,11 @@ function setMuteAttribute() {
 }
 
 function onStorage(e: StorageEvent) {
-  if (e.key === MUTE_KEY || e.key === null) {
-    muted = readFlag(MUTE_KEY)
-    setMuteAttribute()
-    onAudibleChange()
-    notify()
-  }
-  if (e.key === BUDDY_MUTE_KEY || e.key === null) {
-    buddyMuted = readFlag(BUDDY_MUTE_KEY)
-    schedule()
-    notify()
-  }
+  if (e.key !== MUTE_KEY && e.key !== null) return
+  muted = readFlag(MUTE_KEY)
+  setMuteAttribute()
+  onAudibleChange()
+  notify()
 }
 
 function onPageHide() {
@@ -705,13 +700,12 @@ function onVisible() {
     schedule()
 }
 
-/** Once, in the browser: listen for gestures, the pause, other tabs, leaving. */
+/** Once, in the browser: listen for gestures, other tabs, leaving. */
 function init() {
   if (started || !browser()) return
   started = true
   const opts = { capture: true, passive: true }
   for (const type of GESTURES) window.addEventListener(type, onGesture, opts)
-  const unsubscribe = subscribeMotion(onAudibleChange)
   window.addEventListener('storage', onStorage)
   window.addEventListener('pagehide', onPageHide)
   window.addEventListener('pageshow', onPageShow)
@@ -727,7 +721,6 @@ function init() {
     dev.__ecAudioDispose = () => {
       for (const type of GESTURES)
         window.removeEventListener(type, onGesture, opts)
-      unsubscribe()
       window.removeEventListener('storage', onStorage)
       window.removeEventListener('pagehide', onPageHide)
       window.removeEventListener('pageshow', onPageShow)
@@ -770,7 +763,7 @@ export function stop(channel: Channel) {
 }
 
 /** 0–1 of the channel's share (itself under the 50 % ceiling). */
-export function setChannelVolume(
+function setChannelVolume(
   channel: Channel,
   volume: number,
   { glide = GLIDE }: { glide?: number } = {},
@@ -835,17 +828,19 @@ export function claimSelectMusic(): SelectMusic {
 }
 
 /**
- * The homepage's About tile: the shown character's loop at `volume` (0–1,
- * e.g. by how close the tile is to the middle of the screen). Call as often
- * as you like: the same track glides to the new volume, another crossfades,
- * null fades out. Quiet while a buddy is selected.
+ * The homepage's About tile: TILE_TRACK at `volume` (0–1, e.g. by how close
+ * the tile is to the middle of the screen; 0 fades it out). Call as often as
+ * you like: it glides to the new volume. Quiet while a buddy is selected.
  */
-export function setTileMusic(track: TrackId | null, volume = 1) {
-  if (!track) {
+export function setTileMusic(volume: number) {
+  if (!(volume > 0)) {
     stop('tile')
     return
   }
-  play('tile', track, { volume })
+  // Coming in from silence: the channel takes the new volume at once (its
+  // last one may have been far louder) while the loop fades in.
+  if (!channels.tile.want) setChannelVolume('tile', volume, { glide: 0.03 })
+  play('tile', TILE_TRACK, { volume })
 }
 
 export function isMuted(): boolean {
@@ -864,21 +859,7 @@ export function setMuted(value: boolean) {
   notify()
 }
 
-export function isBuddyMuted(): boolean {
-  if (buddyMuted === null) buddyMuted = browser() && readFlag(BUDDY_MUTE_KEY)
-  return buddyMuted
-}
-
-export function setBuddyMuted(value: boolean) {
-  if (!browser()) return
-  writeFlag(BUDDY_MUTE_KEY, value)
-  if (value === isBuddyMuted()) return
-  buddyMuted = value
-  schedule()
-  notify()
-}
-
-/** Mute, the buddy's mute, a channel's or a select's track changed. */
+/** Mute, a channel's or a select's track changed. */
 export function subscribeAudio(cb: () => void): () => void {
   init()
   listeners.add(cb)
@@ -890,11 +871,6 @@ export function subscribeAudio(cb: () => void): () => void {
 /** The site-wide mute, for React (false while rendering on the server). */
 export function useMuted(): boolean {
   return useSyncExternalStore(subscribeAudio, isMuted, () => false)
-}
-
-/** The buddy's own mute, for React. */
-export function useBuddyMuted(): boolean {
-  return useSyncExternalStore(subscribeAudio, isBuddyMuted, () => false)
 }
 
 /** Call from a pointer or key handler: lets sound start (on Safari, it must). */
@@ -911,7 +887,7 @@ export function effectsContext(): AudioContext | null {
   return ctx
 }
 
-/** Where sound effects go: under the mute and the pause, not the music's ceiling. */
+/** Where sound effects go: under the mute, not the music's ceiling. */
 export function effectsOutput(): AudioNode | null {
   return effects
 }

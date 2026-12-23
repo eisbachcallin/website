@@ -175,16 +175,14 @@
     }
   }
 
-  /* Clear of the round display buttons in the bottom-left corner (mute,
-     pause and theme, in a row), which would otherwise sit on the status
-     bar's sound button. */
+  /* Right of the column of round display buttons in the bottom-left
+     corner (Header.tsx: 40px wide, 1.25rem in). */
   .selectWin[data-maximized] {
-    left: 12px;
+    --left: calc(max(1.25rem, env(safe-area-inset-left)) + 40px + 12px);
+    left: var(--left);
     top: 60px;
-    width: calc(100vw - 24px);
-    height: calc(
-      100dvh - 60px - max(0.875rem, env(safe-area-inset-bottom)) - 6.25rem
-    );
+    width: calc(100vw - var(--left) - 12px);
+    height: calc(100dvh - 72px);
   }
 
   .selectWin[data-minimized],
@@ -250,10 +248,10 @@
 }
 
 /* Room for two columns of icons and the buddy (198px) in the strip; short
-   screens (a phone on its side) need the two columns, or the icons would
-   run into the display buttons in the corner below. */
+   screens need the two columns, or the icons, the buddy and the column of
+   display buttons in the corner below (buddy.module.css) wouldn't fit. */
 @media (min-width: 1280px) and (min-aspect-ratio: 4/5),
-  (min-width: 768px) and (min-aspect-ratio: 4/5) and (max-height: 639.98px) {
+  (min-width: 768px) and (min-aspect-ratio: 4/5) and (max-height: 751.98px) {
   .about {
     --strip: calc(var(--pad) + 160px);
   }

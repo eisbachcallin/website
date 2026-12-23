@@ -92,12 +92,23 @@
     --top: 4.5rem;
     --bottom: 1.5rem;
     --pad: clamp(1.5rem, 3.5vw, 3.5rem);
+    /* On the left, also clear of the column of round buttons (Header.tsx). */
+    --pad-l: max(
+      var(--pad),
+      calc(max(1.25rem, env(safe-area-inset-left)) + 40px + 0.75rem)
+    );
     --gap: clamp(2rem, 5vw, 6rem);
     --avail: calc(100dvh - var(--top) - var(--bottom));
     /* Poster width, info width, left edge of the pair. */
     --p: min(calc(55vw - 2 * var(--pad)), calc(var(--avail) * var(--ar)));
-    --i: min(34rem, calc(100vw - 2 * var(--pad) - var(--p) - var(--gap)));
-    --l: max(var(--pad), calc((100vw - var(--p) - var(--gap) - var(--i)) / 2));
+    --i: min(
+      34rem,
+      calc(100vw - var(--pad-l) - var(--pad) - var(--p) - var(--gap))
+    );
+    --l: max(
+      var(--pad-l),
+      calc((100vw - var(--p) - var(--gap) - var(--i)) / 2)
+    );
     position: fixed;
     inset: 0;
     padding: 0;
@@ -125,7 +136,7 @@
     visibility: hidden;
     pointer-events: none;
     height: 0;
-    width: min(calc(100vw - 2 * var(--pad)), calc(var(--avail) * var(--ar)));
+    width: min(calc(100vw - 2 * var(--pad-l)), calc(var(--avail) * var(--ar)));
   }
 
   /* A little wider than the text, so focus rings and the scrollbar fit. */

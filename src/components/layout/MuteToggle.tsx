@@ -16,10 +16,10 @@ const icon = 'col-start-1 row-start-1 size-[18px]'
 const SCRIPT = `try{if(localStorage.getItem('ec-mute')==='1')document.documentElement.setAttribute('data-mute','')}catch(e){}`
 
 /**
- * Speaker icon button next to pause: mutes every soundtrack and sound
- * effect on the site (motion carries on) until pressed again. Remembered
- * across visits and tabs. Like the pause button, its icon and tooltip show
- * what a click does; aria-pressed says whether it's muted.
+ * Speaker icon button next to pause, the site's one sound switch: mutes
+ * every soundtrack and sound effect (motion carries on) until pressed again.
+ * Remembered across visits and tabs. Its icon and tooltip show what a click
+ * does; aria-pressed says whether it's muted.
  */
 export default function MuteToggle({ className }: { className?: string }) {
   const muted = useMuted()

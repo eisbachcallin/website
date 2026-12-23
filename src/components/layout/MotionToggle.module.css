@@ -1,5 +1,5 @@
-/* The button's icon and tooltip follow the attribute, so the right ones show
-   from the first frame, before React hydrates. */
+/* The button's icon, tooltip and label follow the attribute, so the right
+   ones show from the first frame, before React hydrates. */
 .whenPaused {
   display: none;
 }

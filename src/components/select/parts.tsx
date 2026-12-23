@@ -140,30 +140,6 @@ export function PixelArrow({ dir }: { dir: -1 | 1 }) {
   )
 }
 
-/** The classic tray speaker. */
-export function SpeakerIcon({ muted }: { muted: boolean }) {
-  return (
-    <svg
-      aria-hidden
-      viewBox='0 0 16 14'
-      width={16}
-      height={14}
-      shapeRendering='crispEdges'
-      className='shrink-0 fill-current'
-    >
-      <polygon points='0,4 3,4 7,0 9,0 9,14 7,14 3,10 0,10' />
-      {muted ? (
-        <polygon points='10,4 11,4 13,6 15,4 16,4 16,5 14,7 16,9 16,10 15,10 13,8 11,10 10,10 10,9 12,7 10,5' />
-      ) : (
-        <>
-          <rect x='11' y='5' width='1.5' height='4' />
-          <rect x='13.5' y='3' width='1.5' height='8' />
-        </>
-      )}
-    </svg>
-  )
-}
-
 /**
  * A resident's name, set the way `nameStyles.ts` says (each resident has
  * their own treatment after the flyer). Sized to fit its size container:

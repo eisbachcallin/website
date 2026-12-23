@@ -2,7 +2,7 @@
 
 import { Glyph } from '@/components/select/desktop/glyphs'
 import { isSecret } from '@/components/select/types'
-import { setBuddyMusic, setBuddyMuted, useBuddyMuted } from '@/lib/audio'
+import { setBuddyMusic } from '@/lib/audio'
 import clsx from 'clsx'
 import { usePathname, useRouter } from 'next/navigation'
 import {
@@ -78,9 +78,8 @@ function clamp(x: number, y: number, size: number, vw?: number, vh?: number) {
 /**
  * The picked resident as a small 3D figure that follows the visitor around
  * the site, with their own music loop. Drag to move; click or Enter goes
- * back to the residents (Nobody goes back to a 404); the speaker mutes the
- * music; × dismisses. Mounted once in the root layout, so it persists
- * across pages.
+ * back to the residents (Nobody goes back to a 404); × dismisses. Mounted
+ * once in the root layout, so it persists across pages.
  */
 export default function Buddy() {
   const buddy = useSyncExternalStore(subscribeBuddy, readBuddy, () => null)
@@ -107,7 +106,6 @@ function BuddyFigure({ buddy }: { buddy: BuddyState }) {
   const [failed, setFailed] = useState(false)
   const [ready, setReady] = useState(false)
   const [pop] = useState(pickedJustNow)
-  const musicMuted = useBuddyMuted()
   const reduced = useSyncExternalStore(
     subscribeReduced,
     () => window.matchMedia(REDUCED).matches,
@@ -336,20 +334,6 @@ function BuddyFigure({ buddy }: { buddy: BuddyState }) {
         {buddy.name} · {secret ? 'click to go nowhere' : 'click to visit'}, drag
         to move
       </span>
-      <button
-        type='button'
-        aria-label={`Mute ${buddy.name}’s music`}
-        aria-pressed={musicMuted}
-        title={
-          musicMuted
-            ? `Play ${buddy.name}’s music`
-            : `Mute ${buddy.name}’s music`
-        }
-        onClick={() => setBuddyMuted(!musicMuted)}
-        className={styles.mute}
-      >
-        <Glyph name={musicMuted ? 'speakerMuted' : 'speaker'} />
-      </button>
       <button
         type='button'
         aria-label={`Dismiss ${buddy.name}`}

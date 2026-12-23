@@ -56,8 +56,8 @@ export const isTrackId = (id: string): id is TrackId =>
   Object.hasOwn(TRACKS, id)
 
 /**
- * Each character's loop: plays while they're the visitor's buddy, and on the
- * homepage's About tile while it shows them.
+ * Each character's loop: plays while they're the visitor's buddy, and while
+ * they're in front in a character select.
  */
 export const CHARACTER_TRACKS: Record<BuddyId, TrackId> = {
   datboi: 'feel2',
@@ -73,6 +73,12 @@ export const CHARACTER_TRACKS: Record<BuddyId, TrackId> = {
 
 /** The "I WANT TO RAVE!" window on /about (on hover, or a tap on touch screens). */
 export const RAVE_TRACK: TrackId = 'breathe'
+
+/**
+ * The homepage's About tile: one steady loop, whoever it shows, so the music
+ * doesn't switch each time the tile turns.
+ */
+export const TILE_TRACK: TrackId = 'breathe'
 
 /** A character's loop (null for an unknown id). */
 export function trackFor(id: string): TrackId | null {

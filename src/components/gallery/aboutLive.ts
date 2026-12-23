@@ -3,7 +3,6 @@
  * an offscreen canvas copied into the tile's texture 14 times a second: the
  * turntable, the front resident's name and ◄ ►. Every few seconds it turns
  * to the next resident (not while hovered), who does their move on landing.
- * The wall plays the front resident's music (onFront; see Gallery.tsx).
  *
  * Dynamically imported the first time the tile is on screen, so three.js and
  * the models stay out of the wall's bundle. It only draws while the tile is
@@ -53,10 +52,7 @@ export interface AboutLive {
 interface AboutLiveOptions {
   /** OS reduced-motion setting at creation: the characters hold a still pose. */
   reducedMotion: boolean
-  /**
-   * Who's in front at first. The wall picks (and remembers) them, since it
-   * plays their music before the tile has ever been on screen.
-   */
+  /** Who's in front at first (the wall remembers them across remounts). */
   initial: CharacterId
   /** A new frame is in `canvas`. */
   onFrame(canvas: HTMLCanvasElement): void

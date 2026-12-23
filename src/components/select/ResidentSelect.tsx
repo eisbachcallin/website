@@ -7,14 +7,8 @@ import {
   subscribeBuddy,
 } from '@/components/buddy/store'
 import type { Resident } from '@/config/residents'
-import {
-  claimSelectMusic,
-  setMuted,
-  trackFor,
-  useMuted,
-  type SelectMusic,
-} from '@/lib/audio'
-import { motionAllowed, useMotionAllowed, useMotionPaused } from '@/lib/motion'
+import { claimSelectMusic, trackFor, type SelectMusic } from '@/lib/audio'
+import { motionAllowed, useMotionAllowed } from '@/lib/motion'
 import clsx from 'clsx'
 import {
   useCallback,
@@ -26,14 +20,7 @@ import {
   type KeyboardEvent,
 } from 'react'
 import win from './desktop/win98.module.css'
-import {
-  LinkChips,
-  NameArt,
-  PixelArrow,
-  SpeakerIcon,
-  StatBars,
-  pad2,
-} from './parts'
+import { LinkChips, NameArt, PixelArrow, StatBars, pad2 } from './parts'
 import { nameFontsReady } from './nameStyles'
 import ResidentList from './ResidentList'
 import styles from './select.module.css'
@@ -150,10 +137,6 @@ export default function ResidentSelect({
     () => false,
   )
   const motion = useMotionAllowed()
-  /** Paused motion silences the select too; the mute stays as it was. */
-  const paused = useMotionPaused()
-  /** The site's mute: the status bar's speaker is the same switch. */
-  const muted = useMuted()
   const buddy = useSyncExternalStore(subscribeBuddy, readBuddy, () => null)
 
   const resident = ordered[index]
@@ -640,39 +623,7 @@ export default function ResidentSelect({
         </article>
       </div>
 
-      {/* Status bar. The speaker is the site-wide mute; while motion is
-          paused it shows off and is disabled, keeping the mute for after. */}
       <div className={styles.status}>
-        <button
-          type='button'
-          aria-pressed={!muted && !paused}
-          aria-label='Sound'
-          title={
-            paused
-              ? 'Sound paused: press play to hear it'
-              : muted
-                ? 'Sound off (for the whole site)'
-                : 'Sound on (for the whole site)'
-          }
-          disabled={paused}
-          onClick={() => {
-            setMuted(!muted)
-            if (muted) {
-              unlock()
-              blipsRef.current?.cursor()
-            }
-          }}
-          className={clsx(win.field, styles.sound)}
-        >
-          {/* Both icons; html[data-mute] and html[data-motion] (set before
-              first paint) pick one, so it's right before hydration. */}
-          <span className='contents [html[data-motion=paused]_&]:hidden [html[data-mute]_&]:hidden'>
-            <SpeakerIcon muted={false} />
-          </span>
-          <span className='hidden [html[data-motion=paused]_&]:contents [html[data-mute]_&]:contents'>
-            <SpeakerIcon muted />
-          </span>
-        </button>
         <p
           id='select-hint'
           className={clsx(win.field, 'min-w-0 flex-1 truncate')}

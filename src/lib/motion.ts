@@ -2,23 +2,18 @@ import { useSyncExternalStore } from 'react'
 
 /**
  * The visitor's pause switch (MotionToggle): stops every animation on the
- * site and silences it, remembered across visits. The head script
- * (IntroScript) applies a saved pause before the first paint as
- * html[data-motion="paused"], which also freezes CSS animations and
- * transitions (MotionToggle.tsx).
+ * site, remembered across visits. Sound carries on: the mute is its switch
+ * (src/lib/audio.ts). The head script (IntroScript) applies a saved pause
+ * before the first paint as html[data-motion="paused"], which also freezes
+ * CSS animations and transitions (MotionToggle.tsx).
  *
- * Anything that animates or makes sound in JS asks this module:
+ * Anything that animates in JS asks this module:
  * - motionAllowed(): false when paused or the OS asks for reduced motion
- * - soundAllowed(): false when paused
  * - subscribeMotion(cb): called when either changes
- * React components use useMotionPaused() / useMotionAllowed().
+ * React components use useMotionAllowed().
  *
  * Loops check it live: paused, they hold their last frame and stop asking
  * for frames; played again, they carry on. Layout never depends on it.
- *
- * Sound must go through src/lib/audio.ts (play() for loops, its effects
- * context for blips), never a context or <audio> of its own: the engine
- * fades out and suspends its AudioContext when soundAllowed() turns false.
  */
 
 const KEY = 'ec-motion'
@@ -82,11 +77,6 @@ export function motionAllowed(): boolean {
   return !read() && !reduced().matches
 }
 
-/** May anything make a sound? Pausing also silences music and blips. */
-export function soundAllowed(): boolean {
-  return !read()
-}
-
 /** Called whenever the pause or the OS reduced-motion setting changes. */
 export function subscribeMotion(cb: () => void): () => void {
   watch()
@@ -94,11 +84,6 @@ export function subscribeMotion(cb: () => void): () => void {
   return () => {
     listeners.delete(cb)
   }
-}
-
-/** The pause switch, for React (false while rendering on the server). */
-export function useMotionPaused(): boolean {
-  return useSyncExternalStore(subscribeMotion, isMotionPaused, () => false)
 }
 
 /** motionAllowed(), for React (true while rendering on the server). */

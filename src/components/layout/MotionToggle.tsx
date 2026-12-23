@@ -1,7 +1,7 @@
 'use client'
 
 import Tooltip from '@/components/navigation/Tooltip'
-import { isMotionPaused, setMotionPaused, useMotionPaused } from '@/lib/motion'
+import { isMotionPaused, setMotionPaused } from '@/lib/motion'
 import clsx from 'clsx'
 import styles from './MotionToggle.module.css'
 
@@ -18,12 +18,11 @@ const PAUSED_CSS = `html[data-motion='paused'],html[data-motion='paused'] *,html
 
 /**
  * Pause/play icon button next to the theme toggle: stops every animation on
- * the site (and any music or sound effects) until pressed again. Remembered
- * across visits. Like the theme icon, it shows what a click does.
+ * the site until pressed again; sound carries on (the mute is its switch).
+ * Remembered across visits. Like the theme icon, its icon, tooltip and label
+ * show what a click does, from the first frame.
  */
 export default function MotionToggle({ className }: { className?: string }) {
-  const paused = useMotionPaused()
-
   return (
     <>
       <style href='ec-motion-paused' precedence='default'>
@@ -31,14 +30,14 @@ export default function MotionToggle({ className }: { className?: string }) {
       </style>
       <button
         type='button'
-        aria-pressed={paused}
         onClick={() => setMotionPaused(!isMotionPaused())}
         className={clsx(
           'group relative grid cursor-pointer place-items-center text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
           className,
         )}
       >
-        <span className='sr-only'>Pause motion and sound</span>
+        <span className={clsx('sr-only', styles.whenPlaying)}>Stop motion</span>
+        <span className={clsx('sr-only', styles.whenPaused)}>Start motion</span>
         <span
           aria-hidden
           className='grid size-[18px] transition-transform duration-300 group-active:scale-90 motion-reduce:transition-none'
@@ -62,8 +61,8 @@ export default function MotionToggle({ className }: { className?: string }) {
           </svg>
         </span>
         <Tooltip>
-          <span className={styles.whenPlaying}>Pause motion &amp; sound</span>
-          <span className={styles.whenPaused}>Play motion &amp; sound</span>
+          <span className={styles.whenPlaying}>Stop motion</span>
+          <span className={styles.whenPaused}>Start motion</span>
         </Tooltip>
       </button>
     </>

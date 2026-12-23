@@ -22,8 +22,7 @@ const isActive = (pathname: string, href: string) =>
 
 /**
  * The small round glass buttons in the bottom-left corner. The one hovered
- * or focused comes forward, so its tooltip shows over its neighbours where
- * they sit side by side.
+ * or focused comes forward, so its tooltip shows over anything beside it.
  */
 const roundButton =
   'glass size-10 rounded-full border border-ink/10 shadow-[0_8px_30px_-12px_rgb(0_0_0/0.3)] transition-colors hover:z-10 hover:bg-surface focus-visible:z-10'
@@ -37,7 +36,6 @@ const roundButton =
 export default function Header() {
   const pathname = usePathname()
   const home = pathname === '/'
-  const about = pathname === '/about'
   const active = navigation.findIndex((item) => isActive(pathname, item.href))
 
   return (
@@ -78,22 +76,17 @@ export default function Header() {
       </nav>
 
       {/* Bottom left, but inside the banner landmark like the rest of the
-          site's chrome. On the homepage a column, above the flyer caption
-          below lg. Elsewhere a row on phones, covering less of the page
-          scrolling under it, and a column from sm, except on /about, where
-          a column would reach into the buddy's spot (buddy.module.css). */}
+          site's chrome. A column on every page; on the homepage above the
+          flyer caption below lg. */}
       <div
         role='group'
         aria-label='Display'
         data-display-controls
         className={clsx(
-          'fixed left-[max(0.75rem,env(safe-area-inset-left))] z-30 flex gap-2 sm:left-[max(1.25rem,env(safe-area-inset-left))]',
+          'fixed left-[max(0.75rem,env(safe-area-inset-left))] z-30 flex flex-col gap-2 sm:left-[max(1.25rem,env(safe-area-inset-left))]',
           home
-            ? 'bottom-[calc(max(0.875rem,env(safe-area-inset-bottom))+3rem)] flex-col lg:bottom-[max(0.875rem,env(safe-area-inset-bottom))]'
-            : clsx(
-                'bottom-[max(0.875rem,env(safe-area-inset-bottom))] flex-row',
-                !about && 'sm:flex-col',
-              ),
+            ? 'bottom-[calc(max(0.875rem,env(safe-area-inset-bottom))+3rem)] lg:bottom-[max(0.875rem,env(safe-area-inset-bottom))]'
+            : 'bottom-[max(0.875rem,env(safe-area-inset-bottom))]',
         )}
       >
         {home && <SortSwitch className={roundButton} />}
