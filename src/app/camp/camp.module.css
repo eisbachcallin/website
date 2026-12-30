@@ -1,0 +1,142 @@
+/*
+ * /camp, set like the about page: the photos on the left, the info column
+ * on the right (same place and width as the about page's, so switching tabs
+ * keeps the title still). "Hide info" (layout/InfoPanel.tsx) lets the photos
+ * grow into the room. Phones and portrait tablets: the text first, then the
+ * photos in two columns.
+ *
+ * The photos come in four runs of three that add up to the same height
+ * (page.tsx), so the columns end together: four side by side on a laptop,
+ * merged into two on narrower screens.
+ */
+
+.camp {
+  position: relative;
+  padding: 4.5rem 16px 1rem;
+}
+
+.text {
+  max-width: 34rem;
+  margin: 0 auto;
+}
+
+.photos {
+  --gx: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gx);
+  margin-top: 2.5rem;
+}
+
+/* Two runs a column; a run is three photos. */
+.pair,
+.run {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gx);
+}
+
+/* The flyers' resting shadow on the wall (renderer.ts). */
+.photo {
+  --rest-shade: 0.42;
+  display: block;
+  width: 100%;
+  height: auto;
+  background: rgb(var(--c-ink) / 0.06);
+  box-shadow: 0 6px 10px -3px rgb(0 0 0 / var(--rest-shade));
+}
+
+:global([data-theme='dark']) .photo {
+  --rest-shade: 0.75;
+}
+
+@media (min-width: 768px) and (min-aspect-ratio: 4/5) {
+  .camp {
+    /* The about page's numbers (desktop.module.css). */
+    --top: 72px;
+    --bottom: 1.5rem;
+    --pad: clamp(16px, 2.6vw, 40px);
+    --gap: clamp(20px, 2.5vw, 44px);
+    --text-w: clamp(290px, 30vw, 28rem);
+    /* Clear of the round display buttons stacked in the bottom-left
+       corner (Header.tsx: 40px wide, 1.25rem in). */
+    --rail: calc(max(1.25rem, env(safe-area-inset-left)) + 40px + 1rem);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 100dvh;
+    /* The photos' room: from the rail to the text column's gap. With the
+       text hidden, as much on the right as on the left. */
+    padding: var(--top) calc(var(--pad) + var(--text-w) + var(--gap))
+      var(--bottom) var(--rail);
+  }
+
+  .camp[data-info='hidden'] {
+    padding-right: var(--rail);
+  }
+
+  /* The info hidden or back (data-info-moving: InfoPanel.tsx): the photos
+     grow or shrink on the event poster's spring; a resized screen just
+     reflows. */
+  .camp[data-info-moving] {
+    transition: padding-right 0.75s var(--info-spring);
+  }
+
+  /* The info column, placed like the event page's and the about page's:
+     a little wider than the text, so focus rings and the scrollbar fit;
+     vertically centred, but still scrolling from the top when it's long.
+     It stays in view while the photos scroll (when they do). */
+  .text {
+    position: fixed;
+    top: var(--top);
+    bottom: var(--bottom);
+    right: calc(var(--pad) - 12px);
+    width: calc(var(--text-w) + 24px);
+    max-width: none;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 1.5rem 12px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    mask-image: linear-gradient(
+      transparent,
+      #000 1.25rem,
+      #000 calc(100% - 1.25rem),
+      transparent
+    );
+  }
+
+  .textInner {
+    width: 100%;
+    margin-block: auto;
+  }
+
+  .photos {
+    width: 100%;
+    margin: 0 auto;
+  }
+}
+
+/* Four columns, as large as fit on one screen: a run is about 3.01 times
+   as tall as it is wide. */
+@media (min-width: 1024px) and (min-aspect-ratio: 4/5) {
+  .photos {
+    --avail: calc(100dvh - var(--top) - var(--bottom));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    max-width: calc((var(--avail) - 2 * var(--gx)) * 4 / 3.02 + 3 * var(--gx));
+  }
+
+  /* Each run is a column of its own. */
+  .pair {
+    display: contents;
+  }
+}
+
+/* The photos just move. */
+@media (prefers-reduced-motion: reduce) {
+  .camp[data-info-moving] {
+    transition: none;
+  }
+}

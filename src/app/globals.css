@@ -2,64 +2,862 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Theme tokens: RGB channels, see tailwind.config.js. */
+
 @layer base {
-  :root {
-    --color-black: 0 0 0;
-    --color-white: 255 255 255;
-
-    --color-blue: 59 130 246;
-    --color-sky: 14 165 233;
-
-    --color-purple: 168 85 247;
-    --color-fuchsia: 217 70 239;
-
-    --color-lime: 163 230 53;
-    --color-orange: 249 115 22;
-  }
-
+  :root,
   [data-theme='light'] {
-    --color-bg-default: rgba(var(--color-white));
-    --color-bg-invert: rgba(var(--color-black));
-    --color-bg-accent: rgba(var(--color-sky));
-
-    --color-border-default: rgba(var(--color-sky));
-    --color-border-invert: rgba(var(--color-white));
-    --color-border-accent: rgba(var(--color-black));
-
-    --color-stroke-default: rgba(var(--color-sky));
-    --color-stroke-invert: rgba(var(--color-white));
-    --color-stroke-accent: rgba(var(--color-blue));
-
-    --color-fill-default: rgba(var(--color-black));
-    --color-fill-invert: rgba(var(--color-white));
-    --color-fill-accent: rgba(var(--color-blue));
-
-    --color-text-default: rgba(var(--color-black));
-    --color-text-invert: rgba(var(--color-white));
-    --color-text-accent: rgba(var(--color-blue));
-    --color-text-onaccent: rgba(var(--color-black));
+    --c-paper: 246 245 240; /* warm off-white */
+    --c-surface: 255 255 255;
+    --c-ink: 17 17 20;
+    --c-muted: 96 96 106;
+    --c-accent: 41 82 255; /* electric blue */
+    --c-on-accent: 255 255 255;
+    color-scheme: light;
   }
 
   [data-theme='dark'] {
-    --color-bg-default: rgba(var(--color-black));
-    --color-bg-invert: rgba(var(--color-white));
-    --color-bg-accent: rgba(var(--color-purple));
+    --c-paper: 11 11 14;
+    --c-surface: 24 24 30;
+    --c-ink: 244 244 246;
+    --c-muted: 160 160 172;
+    --c-accent: 200 90 255; /* ultraviolet */
+    --c-on-accent: 11 11 14;
+    color-scheme: dark;
+  }
 
-    --color-border-default: rgba(var(--color-fuchsia));
-    --color-border-invert: rgba(var(--color-black));
-    --color-border-accent: rgba(var(--color-purple));
+  html {
+    font-optical-sizing: auto;
+    /* Anchors and focused elements stay clear of the floating header. */
+    scroll-padding-top: 5.5rem;
+    -webkit-tap-highlight-color: transparent;
+  }
 
-    --color-stroke-default: rgba(var(--color-fuchsia));
-    --color-stroke-invert: rgba(var(--color-black));
-    --color-stroke-accent: rgba(var(--color-purple));
+  body {
+    @apply bg-paper font-sans text-ink antialiased;
+  }
 
-    --color-fill-default: rgba(var(--color-white));
-    --color-fill-invert: rgba(var(--color-black));
-    --color-fill-accent: rgba(var(--color-purple));
+  ::selection {
+    @apply bg-accent text-on-accent;
+  }
+}
 
-    --color-text-default: rgba(var(--color-white));
-    --color-text-invert: rgba(var(--color-black));
-    --color-text-accent: rgba(var(--color-purple));
-    --color-text-onaccent: rgba(var(--color-white));
+@layer utilities {
+  /* Frosted panel for things floating over the flyers. */
+  .glass {
+    background: rgb(var(--c-surface) / 0.9);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    backdrop-filter: blur(16px) saturate(1.4);
+  }
+}
+
+/* Home: the full-screen poster gallery. */
+
+@layer components {
+  .gallery-stage {
+    /* Space taken by the floating header above and the controls below. */
+    --g-top: 4rem;
+    --g-bottom: calc(4.25rem + env(safe-area-inset-bottom));
+  }
+
+  /* The centre poster. The gallery measures it to size every other poster. */
+  .gallery-anchor {
+    position: absolute;
+    left: 50%;
+    top: calc(var(--g-top) + (100dvh - var(--g-top) - var(--g-bottom)) / 2);
+    width: min(
+      clamp(180px, 50vw, 330px),
+      calc((100dvh - var(--g-top) - var(--g-bottom)) * 0.6 / 1.4142)
+    );
+    aspect-ratio: 1 / 1.4142;
+    transform: translate(-50%, -50%);
+  }
+
+  /* Desktop: bigger posters. */
+  @media (min-width: 1024px) {
+    .gallery-anchor {
+      width: min(
+        420px,
+        calc((100dvh - var(--g-top) - var(--g-bottom)) * 0.68 / 1.4142)
+      );
+    }
+  }
+
+  .gallery-controls {
+    padding-bottom: max(0.875rem, env(safe-area-inset-bottom));
+  }
+
+  /* Floating markers that point at things worth scrolling to. */
+  .gallery-marker {
+    position: absolute;
+    left: 0;
+    top: 0;
+    will-change: transform;
+  }
+
+  .gallery-marker-bob {
+    animation: gallery-bob 2.4s ease-in-out infinite;
+  }
+
+  /* The box they hang in: an even width, so centring it on its point
+     doesn't halve a pixel; room for the longest name. */
+  .gallery-marker-box {
+    width: 86px;
+  }
+
+  /* The signposts are the about desktop's icons (Gallery.tsx): a picture
+     with its name underneath. They hop in whole pixels, like a sprite, so
+     the pixel art stays sharp. Small screens: 44px pictures, a dot 5.5
+     device pixels on a 3x phone: not whole, but crisp (crispEdges) and
+     evenly 5, 6, 5, 6. The marker is an even 62px tall, so centring it
+     doesn't halve a pixel either. */
+  .gallery-marker-icon {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    pointer-events: none;
+    animation: gallery-hop 2.4s steps(1, end) infinite;
+  }
+
+  /* Only the picture and the name take the pointer (not while hidden). */
+  .gallery-marker-hit {
+    pointer-events: auto;
+  }
+
+  .gallery-marker[data-state='hidden'] .gallery-marker-hit {
+    pointer-events: none;
+  }
+
+  .gallery-marker-picture {
+    display: block;
+    width: 44px;
+    height: 44px;
+    /* Lifted off the flyers. */
+    filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.35));
+  }
+
+  /* Its name: the desktop's Tahoma on a scrap of paper, so it reads over
+     any flyer. */
+  .gallery-marker-label {
+    max-width: 100%;
+    padding: 1px 4px;
+    font-family: Tahoma, Verdana, 'Segoe UI', Geneva, sans-serif;
+    font-size: 11px;
+    line-height: 13px;
+    white-space: nowrap;
+    color: rgb(var(--c-ink));
+    background: rgb(var(--c-paper) / 0.92);
+    box-shadow: 0 2px 6px -2px rgb(0 0 0 / 0.35);
+    -webkit-font-smoothing: auto;
+  }
+
+  /* Windows' shortcut arrow in the picture's corner, turned to the tile. */
+  .gallery-marker-shortcut {
+    position: absolute;
+    left: -2px;
+    bottom: -2px;
+    display: grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    background: #fff;
+    box-shadow: inset 0 0 0 1px #0a0a0a;
+  }
+
+  .gallery-marker-arrow {
+    width: 10px;
+    height: 10px;
+    fill: #0a0a0a;
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  /* Big screens: 54px pictures, a dot 4.5 device pixels on a 2x screen
+     (crisp, evenly 4, 5, 4, 5). Still an even 72px tall. */
+  @media (min-width: 1024px) and (min-height: 700px) {
+    .gallery-marker-box {
+      width: 72px;
+    }
+
+    .gallery-marker-picture {
+      width: 54px;
+      height: 54px;
+    }
+
+    .gallery-marker-label {
+      font-size: 10px;
+    }
+
+    .gallery-marker-shortcut {
+      width: 15px;
+      height: 15px;
+    }
+
+    .gallery-marker-arrow {
+      width: 11px;
+      height: 11px;
+    }
+  }
+
+  /* The desktop's selection, pointed at: the navy dither over the picture,
+     the name in navy. */
+  .gallery-marker [data-dither] {
+    display: none;
+  }
+
+  @media (hover: hover) {
+    .gallery-marker:hover [data-dither] {
+      display: inline;
+    }
+
+    .gallery-marker:hover .gallery-marker-label {
+      color: #fff;
+      background: #000080;
+    }
+  }
+}
+
+/* Stickers land with a little slap. */
+@keyframes sticker-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6) rotate(-14deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(-3deg);
+  }
+}
+
+@keyframes gallery-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(2deg);
+  }
+}
+
+/* Four frames, 2px apart (steps(1, end) holds each). */
+@keyframes gallery-hop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  25%,
+  75% {
+    transform: translateY(-2px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gallery-marker-bob {
+    animation: none;
+  }
+}
+
+/* Motion paused (src/lib/motion.ts): no bobbing, and none to pick up again
+   mid-swing when it's played. */
+html[data-motion='paused'] .gallery-marker-bob {
+  animation: none;
+}
+
+/* The gallery owns the whole screen: no page scroll, no footer. */
+html:has(.gallery-stage),
+html:has(.gallery-stage) body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body:has(.gallery-stage) footer {
+  display: none;
+}
+
+/* The fallback grid already links every event; drop the hidden duplicate list. */
+.gallery-stage:has([data-gallery-fallback]) #gallery-index {
+  display: none;
+}
+
+/* Intro: the first-load 3D logo (src/components/intro). Hidden unless the
+   head script set html[data-intro] (first visit this session, motion
+   allowed): 'play' while the logo spins (on the homepage the poster
+   outlines flash in; scroll locked), 'leave' while the purple is wiped
+   away. Intro.tsx sets the sizes as inline vars, plus --intro-bg (the CSS
+   purple's opacity, 0 once the wipe's canvas takes over) and --intro-split
+   (the logo's RGB split as it glitches out). */
+
+.intro {
+  display: none;
+}
+
+html[data-intro='play'] {
+  overflow: hidden;
+}
+
+html[data-intro] .intro {
+  --intro-size: min(70vmin, 520px);
+  --intro-neon: 57 255 20;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  /* vw, not inset: the scrollbar comes back on 'leave' without moving the logo. */
+  width: 100vw;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* The purple until the wipe starts; then .intro-bg paints (and carves) it. */
+html[data-intro] .intro::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: var(--intro-bg, 1);
+  background: radial-gradient(
+    circle at 50% 50%,
+    #8a2be2 0%,
+    #5d16a6 40%,
+    #2b0656 100%
+  );
+}
+
+html[data-intro='leave'] .intro {
+  pointer-events: none;
+}
+
+.intro-stage {
+  position: relative;
+  width: var(--intro-size);
+  height: var(--intro-size);
+  filter: var(--intro-split,) drop-shadow(0 0 2px rgb(var(--intro-neon) / 0.85))
+    drop-shadow(0 0 14px rgb(var(--intro-neon) / 0.45));
+}
+
+/* The poster outlines, full screen, in the gallery's coordinates; and the
+   purple as the wipe carves it, under the logo. */
+.intro-grid,
+.intro-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.intro-grid {
+  filter: drop-shadow(0 0 2px rgb(var(--intro-neon) / 0.85))
+    drop-shadow(0 0 14px rgb(var(--intro-neon) / 0.45));
+}
+
+.intro-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+.intro-stage[data-gl] .intro-canvas {
+  opacity: 1;
+}
+
+.intro-stage[data-gl] .intro-flat {
+  visibility: hidden;
+}
+
+/* The flat stand-in: front and back outlines, tilted like the 3D camera. */
+.intro-flat {
+  position: absolute;
+  inset: calc(
+    var(--intro-size) * (var(--intro-units) - var(--intro-logo)) / 2 /
+      var(--intro-units)
+  );
+  transform: rotateX(calc(var(--intro-tilt) * -1));
+  transform-style: preserve-3d;
+}
+
+.intro-flat svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: rgb(var(--intro-neon));
+  stroke-width: 2px;
+  stroke-linejoin: round;
+}
+
+.intro-flat path {
+  vector-effect: non-scaling-stroke;
+}
+
+.intro-front {
+  transform: translateZ(
+    calc(var(--intro-size) * var(--intro-depth) / 2 / var(--intro-units))
+  );
+}
+
+.intro-back {
+  transform: translateZ(
+    calc(var(--intro-size) * var(--intro-depth) / -2 / var(--intro-units))
+  );
+  opacity: 0.35;
+}
+
+/* 404: Nobody, the secret clown (src/components/notfound). Global, not a
+   CSS module: the root not-found ships with every page, and a module's
+   stylesheet would be preloaded, unused, on all of them. For the same
+   reason the window copies the about desktop's Win98 chrome
+   (select/desktop/win98.module.css) and the select's PS1 look
+   (select/select.module.css) instead of importing them. Fixed colours in
+   both themes: it's a period piece. */
+
+.nobody-window {
+  --w-face: #c0c0c0;
+  --w-hi: #ffffff;
+  --w-light: #dfdfdf;
+  --w-shadow: #808080;
+  --w-dark: #0a0a0a;
+  --ps-ink: 18 4 42;
+  --ps-violet: 107 31 214;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 4px;
+  color: #000;
+  background: var(--w-face);
+  box-shadow:
+    inset -1px -1px var(--w-dark),
+    inset 1px 1px var(--w-light),
+    inset -2px -2px var(--w-shadow),
+    inset 2px 2px var(--w-hi),
+    inset -3px -3px var(--w-face),
+    inset 3px 3px var(--w-face),
+    0 18px 40px -18px rgb(0 0 0 / 0.45);
+  font-family: Tahoma, Verdana, 'Segoe UI', Geneva, sans-serif;
+  -webkit-font-smoothing: auto;
+}
+
+.nobody-window:focus {
+  outline: none;
+}
+
+.nobody-titlebar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 3px 0 8px;
+  color: #fff;
+  background: linear-gradient(90deg, #000080 0%, #1084d0 100%);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.nobody-title {
+  flex: 1;
+  min-width: 0;
+  /* Overflow for the ellipsis; the line height leaves room for descenders. */
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 22px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.nobody-controls {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.nobody-ctrl {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  color: #000;
+  background: var(--w-face);
+  box-shadow:
+    inset -1px -1px var(--w-dark),
+    inset 1px 1px var(--w-hi),
+    inset -2px -2px var(--w-shadow),
+    inset 2px 2px var(--w-light);
+  cursor: default;
+}
+
+.nobody-ctrl[data-close] {
+  margin-left: 3px;
+}
+
+.nobody-ctrl:active:not(:disabled) {
+  box-shadow:
+    inset -1px -1px var(--w-hi),
+    inset 1px 1px var(--w-dark),
+    inset -2px -2px var(--w-light),
+    inset 2px 2px var(--w-shadow);
+}
+
+.nobody-ctrl:active:not(:disabled) > svg {
+  transform: translate(1px, 1px);
+}
+
+.nobody-ctrl:focus-visible {
+  outline: 1px dotted #000;
+  outline-offset: -5px;
+}
+
+.nobody-ctrl:disabled {
+  color: var(--w-shadow);
+}
+
+.nobody-ctrl:disabled > svg {
+  filter: drop-shadow(1px 1px 0 var(--w-hi));
+}
+
+.nobody-body {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.nobody-window[data-minimized] .nobody-body {
+  display: none;
+}
+
+/* A sunken well (the scene, the card). */
+.nobody-well {
+  position: relative;
+  padding: 2px;
+  box-shadow:
+    inset -1px -1px var(--w-hi),
+    inset 1px 1px var(--w-shadow),
+    inset -2px -2px var(--w-light),
+    inset 2px 2px var(--w-dark);
+}
+
+/* A sunken status-bar field. */
+.nobody-field {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 1.2;
+  box-shadow:
+    inset 1px 1px var(--w-shadow),
+    inset -1px -1px var(--w-hi);
+}
+
+/* The select: the scene, then his card (beside it when there's room). */
+
+.nobody-panes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Phones: tall enough for him and his name; the card follows. Desktop:
+   the window fits the screen under the header (one screen from 1280×720). */
+.nobody-scene {
+  height: clamp(360px, 62svh, 470px);
+  color: #fff;
+}
+
+@media (min-width: 1024px) {
+  .nobody-scene {
+    height: clamp(330px, calc(100dvh - 16rem), 540px);
+  }
+}
+
+.nobody-info {
+  color: #fff;
+}
+
+@container (min-width: 520px) {
+  .nobody-panes {
+    flex-direction: row;
+  }
+
+  .nobody-scene {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .nobody-info {
+    flex: none;
+    width: clamp(200px, 36%, 280px);
+  }
+}
+
+.nobody-stage {
+  container-type: size;
+  position: relative;
+  isolation: isolate;
+  height: 100%;
+  overflow: hidden;
+  background-color: #2a0761;
+}
+
+.nobody-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 70% 58% at 50% 42%,
+      rgb(150 70 255 / 0.55) 0%,
+      rgb(110 40 220 / 0.25) 40%,
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 120% 95% at 50% 42%,
+      #6a22cf 0%,
+      #4c14a0 34%,
+      #300a6e 62%,
+      #16033a 100%
+    );
+}
+
+/* The canvas host; the canvas fills it. A drag turns him, a swipe up or
+   down still scrolls the page. */
+.nobody-host {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nobody-card {
+  height: 100%;
+  background: linear-gradient(180deg, #230a55 0%, #12042a 100%);
+}
+
+/* Type: the select's, in the site's mono (no extra font here). Labels:
+   cyan with a violet drop. */
+.nobody-tech {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: transparent;
+  background: linear-gradient(180deg, #ffffff 0%, #b9f9ff 45%, #74ecff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(1px 1px 0 rgb(var(--ps-violet)));
+}
+
+/* Numbers: cyan into violet with a violet outline (10 - 10 - 25). */
+.nobody-num {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: transparent;
+  background: linear-gradient(
+    180deg,
+    #d47cff 0%,
+    #b48cff 36%,
+    #82d6ff 60%,
+    #5ff8ff 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(1px 0 0 rgb(var(--ps-violet)))
+    drop-shadow(-1px 0 0 rgb(var(--ps-violet)))
+    drop-shadow(0 1px 0 rgb(var(--ps-violet)))
+    drop-shadow(0 -1px 0 rgb(var(--ps-violet)));
+}
+
+/* His name, in rainbow pixel letters (PixelWord.tsx): as wide as the
+   scene allows, never taller than its share of it. */
+.nobody-name {
+  width: min(264px, 64cqi, 50cqh);
+}
+
+.nobody-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-shadow: 1px 1px 0 rgb(var(--ps-ink));
+  background: linear-gradient(90deg, #ff3dd2 0%, #8a3cff 55%, transparent 100%);
+}
+
+/* Stat bars: ten slanted blocks, cyan to magenta, that pop in one by one. */
+.nobody-bar {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 3px;
+  transform: skewX(-14deg);
+}
+
+.nobody-seg {
+  height: 11px;
+  background: rgb(255 255 255 / 0.09);
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.35);
+}
+
+.nobody-seg[data-on] {
+  background: var(--seg);
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.55),
+    inset 0 -2px 0 rgb(0 0 0 / 0.3);
+}
+
+.nobody-seg-in {
+  animation: nobody-seg-in 1ms steps(1) both;
+}
+
+@keyframes nobody-seg-in {
+  from {
+    background: rgb(255 255 255 / 0.09);
+    box-shadow: none;
+  }
+}
+
+.nobody-blink {
+  animation: nobody-blink 1.05s steps(1, end) infinite;
+}
+
+@keyframes nobody-blink {
+  60% {
+    opacity: 0.5;
+  }
+}
+
+/* The about select's Select button (win98.module.css, `.button` with
+   `data-default`): grey, bevelled, Tahoma bold, a black outline as the
+   default button. */
+.nobody-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 104px;
+  min-height: 34px;
+  padding: 0 16px;
+  font-family: Tahoma, Verdana, 'Segoe UI', Geneva, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: #000;
+  background: var(--w-face);
+  box-shadow:
+    0 0 0 1px var(--w-dark),
+    inset -1px -1px var(--w-dark),
+    inset 1px 1px var(--w-hi),
+    inset -2px -2px var(--w-shadow),
+    inset 2px 2px var(--w-light);
+  cursor: pointer;
+  -webkit-font-smoothing: auto;
+}
+
+.nobody-button:disabled {
+  cursor: default;
+}
+
+.nobody-button:active:not(:disabled) {
+  box-shadow:
+    0 0 0 1px var(--w-dark),
+    inset 1px 1px var(--w-shadow),
+    inset -1px -1px var(--w-shadow);
+}
+
+.nobody-button:active:not(:disabled) > * {
+  transform: translate(1px, 1px);
+}
+
+.nobody-button:focus-visible {
+  outline: none;
+}
+
+.nobody-button:focus-visible > .nobody-label {
+  outline: 1px dotted #000;
+  outline-offset: 3px;
+}
+
+/* "NOBODY / SELECTED!": pops in over the stage, holds, fades, like the
+   select's banner (select.module.css) without the flash. */
+.nobody-banner {
+  animation: nobody-banner 2s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.nobody-banner-name {
+  width: min(330px, 78cqi);
+}
+
+.nobody-banner-selected {
+  width: min(300px, 70cqi);
+}
+
+@keyframes nobody-banner {
+  0% {
+    opacity: 0;
+    transform: scale(0.6) rotate(-4deg);
+  }
+  14% {
+    opacity: 1;
+    transform: scale(1) rotate(-2deg);
+  }
+  82% {
+    opacity: 1;
+    transform: scale(1) rotate(-2deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.04) rotate(-2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nobody-banner {
+    animation: nobody-banner-still 1.6s linear both;
+  }
+}
+
+/* Motion paused: every animation would jump to its end, and this one ends
+   faded out. Shown still instead, until it goes (SecretClown.tsx). */
+html[data-motion='paused'] .nobody-banner {
+  animation: none;
+}
+
+@keyframes nobody-banner-still {
+  0%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
   }
 }

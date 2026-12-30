@@ -1,5 +1,4 @@
-import React from 'react'
-import Link from 'next/link'
+import { ExternalArrow, pill } from './type/type'
 
 interface RenderLinksProps {
   links: Array<{
@@ -8,25 +7,23 @@ interface RenderLinksProps {
   }>
 }
 
-const RenderLinks: React.FC<RenderLinksProps> = ({ links }) => {
+/** A write-up's links, as small pills: `<RenderLinks links={[{ title, href }]} />` */
+export default function RenderLinks({ links }: RenderLinksProps) {
   return (
-    <div className='flex flex-col space-y-2'>
+    <ul className='not-prose flex flex-wrap gap-1.5'>
       {links.map((link, i) => (
-        <div key={i} className='group flex items-center font-mono uppercase'>
-          <div className='pr-1'>{link.title}</div>
-          <Link
+        <li key={i}>
+          <a
             href={link.href}
             target='_blank'
             rel='noopener noreferrer'
-            className='font-sans text-accent group-hover:text-default'
+            className={pill({ size: 'sm' })}
           >
-            {' '}
-            ↗
-          </Link>
-        </div>
+            {link.title}
+            <ExternalArrow />
+          </a>
+        </li>
       ))}
-    </div>
+    </ul>
   )
 }
-
-export default RenderLinks

@@ -1,0 +1,14 @@
+/* The button's icon and tooltip follow html[data-mute] (set before the
+   first paint by the button's inline script, then by src/lib/audio.ts), so
+   the right ones show from the first frame, before React hydrates. */
+.whenMuted {
+  display: none;
+}
+
+:global(html[data-mute]) .whenMuted {
+  display: inline;
+}
+
+:global(html[data-mute]) .whenSound {
+  display: none;
+}

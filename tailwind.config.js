@@ -1,81 +1,67 @@
+import typography from '@tailwindcss/typography'
 import { fontFamily } from 'tailwindcss/defaultTheme'
 
+/** A theme colour defined as RGB channels in globals.css, so /opacity modifiers work. */
+const token = (name) => `rgb(var(--c-${name}) / <alpha-value>)`
+
 /** @type {import('tailwindcss').Config} */
-module.exports = {
+const config = {
   content: [
-    './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
     './src/components/**/*.{js,ts,jsx,tsx,mdx}',
     './src/app/**/*.{js,ts,jsx,tsx,mdx}',
   ],
-  darkMode: 'class',
+  // Themes are switched with [data-theme] on <html> (next-themes).
+  darkMode: ['selector', '[data-theme="dark"]'],
   theme: {
     extend: {
-      backgroundColor: {
-        default: 'var(--color-bg-default)',
-        invert: 'var(--color-bg-invert)',
-        accent: 'var(--color-bg-accent)',
-      },
-      borderColor: {
-        default: 'var(--color-border-default)',
-        invert: 'var(--color-border-invert)',
-        accent: 'var(--color-border-accent)',
-      },
-      textColor: {
-        default: 'var(--color-text-default)',
-        invert: 'var(--color-text-invert)',
-        accent: 'var(--color-text-accent)',
-        onaccent: 'var(--color-text-onaccent)',
-      },
-      stroke: {
-        default: 'var(--color-stroke-default)',
-        invert: 'var(--color-stroke-invert)',
-        accent: 'var(--color-stroke-accent)',
-      },
-      fill: {
-        default: 'var(--color-fill-default)',
-        invert: 'var(--color-fill-invert)',
-        accent: 'var(--color-fill-accent)',
+      colors: {
+        paper: token('paper'), // page background
+        surface: token('surface'), // raised panels, header, controls
+        ink: token('ink'), // text, primary buttons
+        muted: token('muted'), // secondary text
+        accent: token('accent'), // links, highlights, stickers
+        'on-accent': token('on-accent'), // text on accent
       },
       fontFamily: {
         sans: ['var(--font-sans)', ...fontFamily.sans],
+        // Titles only: Inter, always with tight tracking and leading.
+        display: ['var(--font-display)', ...fontFamily.sans],
         mono: ['var(--font-mono)', ...fontFamily.mono],
       },
       aspectRatio: {
-        din: '1 / 1.41',
-      },
-      maxWidth: {
-        max: '180rem',
+        din: '1 / 1.4142',
       },
       typography: (theme) => ({
         DEFAULT: {
           css: {
-            '--tw-prose-body': theme('textColor.default'),
-            '--tw-prose-headings': theme('textColor.default'),
-            '--tw-prose-lead': theme('textColor.default'),
-            '--tw-prose-links': theme('textColor.accent'),
-            '--tw-prose-bold': theme('textColor.default'),
-            '--tw-prose-counters': theme('textColor.default'),
-            '--tw-prose-bullets': theme('textColor.default'),
-            '--tw-prose-hr': theme('textColor.default'),
-            '--tw-prose-quotes': theme('textColor.default'),
-            '--tw-prose-quote-borders': theme('borderColor.default'),
-            '--tw-prose-captions': theme('textColor.default'),
+            '--tw-prose-body': theme('colors.ink / 0.86'),
+            '--tw-prose-headings': theme('colors.ink / 1'),
+            '--tw-prose-lead': theme('colors.muted / 1'),
+            '--tw-prose-links': theme('colors.accent / 1'),
+            '--tw-prose-bold': theme('colors.ink / 1'),
+            '--tw-prose-counters': theme('colors.muted / 1'),
+            '--tw-prose-bullets': theme('colors.accent / 1'),
+            '--tw-prose-hr': theme('colors.ink / 0.1'),
+            '--tw-prose-quotes': theme('colors.ink / 1'),
+            '--tw-prose-quote-borders': theme('colors.accent / 1'),
+            '--tw-prose-captions': theme('colors.muted / 1'),
+            '--tw-prose-code': theme('colors.ink / 1'),
+            'h1, h2, h3, h4': {
+              letterSpacing: '-0.02em',
+              fontWeight: '700',
+            },
+            a: {
+              textDecorationColor: theme('colors.accent / 0.4'),
+              textUnderlineOffset: '3px',
+            },
             '.hashtag': {
               opacity: '0',
               position: 'absolute',
-              marginLeft: '1ch',
-              marginTop: '0',
-              width: 'auto',
-              height: 'auto',
+              marginLeft: '0.4ch',
+              color: theme('colors.accent / 1'),
               cursor: 'pointer',
             },
-            'h1:hover .hashtag': {
-              opacity: '100%',
-            },
-            'h2:hover .hashtag': {
-              opacity: '100%',
-            },
-            'h3:hover .hashtag': {
+            'h1:hover .hashtag, h2:hover .hashtag, h3:hover .hashtag': {
               opacity: '100%',
             },
           },
@@ -83,5 +69,7 @@ module.exports = {
       }),
     },
   },
-  plugins: [require('@tailwindcss/typography'), require('@tailwindcss/forms')],
+  plugins: [typography],
 }
+
+export default config

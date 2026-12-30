@@ -1,34 +1,57 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# Eisbach Callin
 
-## Getting Started
+Simple website for Eisbach Callin, an underground rave in Munich since 2010.
+Built with Next.js.
 
-First, run the development server:
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
+nvm use        # Node 24
+npm install
+npm run dev    # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Before pushing: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Add an event
 
-This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
+1. Put the flyer in `public/`, e.g. `public/2026-10-09.png`.
+2. Add `src/content/events/2026-10-09.mdx`. The filename is the URL (`/2026-10-09`).
 
-## Learn More
+```mdx
+---
+date: 2026-10-09
+cover: '/2026-10-09.png'
+back: '/2026-10-09-01.png' # optional: the flyer's back side
+mdxMeta:
+  title: 'Eisbach Callin presents …'
+  description: 'Sunny Red, Feierwerk, Hansastraße 39, Munich'
+---
 
-To learn more about Next.js, take a look at the following resources:
+Optional text about the night.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+<RenderDoors timeDoors='23' price='10' />
+<RenderLocation
+  venueName='Sunny Red'
+  address='Feierwerk Hansastr. 39'
+  city='Munich'
+  mapUrl='https://goo.gl/maps/…'
+/>
+<RenderArtists artists={[{ name: 'Miso' }, { name: 'Noise Colors' }]} />
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js/) - your feedback and contributions are welcome!
+The build fails with a message if a frontmatter field is missing or wrong
+(`src/lib/events.ts`).
 
-## Deploy on Vercel
+## Where things live
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- `src/app/`: the pages (home, `[eventSlug]`, about, camp, 404)
+- `src/components/gallery/`: the homepage flyer wall (WebGL)
+- `src/config/residents.ts`: the residents on the About page
+- `src/components/select/characters/`: their 3D characters
+- `src/config/music.ts` and `public/audio/`: the music loops
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
+## Deploy
+
+Hosted on Netlify. Every pull request gets a preview deploy. No environment
+variables are needed.

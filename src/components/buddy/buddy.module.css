@@ -1,0 +1,270 @@
+/* The buddy: the resident picked on /about, following the visitor around
+   the site as a small figure. Above the page (and the flyer wall), below the
+   header (z-30) and dialogs. */
+
+/* Until dragged it stands in the bottom-right corner (the bottom left has
+   the theme and view toggles). */
+.buddy {
+  --size: 144px;
+  position: fixed;
+  z-index: 20;
+  right: calc(env(safe-area-inset-right) + 8px);
+  /* Phones: well above the flyer wall's caption pill, which spans the
+     bottom, and (on an event page) mostly beside the title, over the
+     ticket's empty corner. */
+  bottom: calc(env(safe-area-inset-bottom) + 116px);
+  width: var(--size);
+  height: var(--size);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* /about on phones has nothing at the bottom: right in the corner,
+   level with the display buttons on the left. */
+:global(body:has([data-about-desktop])) .buddy {
+  bottom: max(0.875rem, env(safe-area-inset-bottom));
+}
+
+@media (min-width: 768px) {
+  .buddy {
+    --size: 198px;
+    right: calc(env(safe-area-inset-right) + 16px);
+    /* The caption pill is in the middle here: the corner is free. */
+    bottom: calc(env(safe-area-inset-bottom) + 16px);
+  }
+
+  /* /about on a portrait tablet keeps the phones' column: the corner, as
+     there. */
+  :global(body:has([data-about-desktop])) .buddy {
+    right: calc(env(safe-area-inset-right) + 8px);
+    bottom: max(0.875rem, env(safe-area-inset-bottom));
+  }
+}
+
+/* /about on a split screen (layout/InfoPanel.tsx SPLIT): until dragged, the
+   buddy stands in the left strip under the desktop icons (one column of
+   four reaches 384px), level with the select's middle where there's room
+   (desktop.module.css --sel-t / --sel-h), above the column of display
+   buttons (150px). */
+@media (min-width: 768px) and (min-aspect-ratio: 4/5) {
+  :global(body:has([data-about-desktop])) .buddy {
+    left: calc(env(safe-area-inset-left) + 4px);
+    right: auto;
+    top: min(
+      max(
+        396px,
+        calc(
+          max(72px, (100dvh - min(720px, 100dvh - 190px) - 100px) / 2) +
+            min(720px, 100dvh - 190px) * 0.42 - var(--size) / 2
+        )
+      ),
+      calc(100dvh - var(--size) - 158px)
+    );
+    bottom: auto;
+  }
+}
+
+/* Two columns of icons (from 1280px, and on short screens): down to 228px. */
+@media (min-width: 1280px) and (min-aspect-ratio: 4/5),
+  (min-width: 768px) and (min-aspect-ratio: 4/5) and (max-height: 751.98px) {
+  :global(body:has([data-about-desktop])) .buddy {
+    top: min(
+      max(
+        240px,
+        calc(
+          max(72px, (100dvh - min(720px, 100dvh - 190px) - 100px) / 2) +
+            min(720px, 100dvh - 190px) * 0.42 - var(--size) / 2
+        )
+      ),
+      calc(100dvh - var(--size) - 158px)
+    );
+  }
+}
+
+/* Development only: Next's dev indicator has the bottom-right corner
+   (next.config.js), so the default spot stands just above it instead of
+   behind it. Production keeps the corner. */
+:global(body:has([data-about-desktop])) .buddy[data-dev] {
+  bottom: calc(max(0.875rem, env(safe-area-inset-bottom)) + 44px);
+}
+
+@media (min-width: 768px) {
+  .buddy[data-dev] {
+    bottom: calc(env(safe-area-inset-bottom) + 60px);
+  }
+}
+
+@media (min-width: 768px) and (min-aspect-ratio: 4/5) {
+  :global(body:has([data-about-desktop])) .buddy[data-dev] {
+    bottom: auto;
+  }
+}
+
+/* The first-visit intro owns the screen. */
+:global(html[data-intro]) .buddy {
+  display: none;
+}
+
+@media print {
+  .buddy {
+    display: none;
+  }
+}
+
+.figure {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+  cursor: grab;
+  background: none;
+  outline: none;
+}
+
+.buddy[data-dragging] .figure {
+  cursor: grabbing;
+}
+
+.figure:focus-visible {
+  outline: 2px dotted rgb(var(--c-ink));
+  outline-offset: 2px;
+}
+
+/* The canvas host; the canvas fills it. */
+.host {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 9px 15px rgb(0 0 0 / 0.18));
+}
+
+.buddy[data-dragging] .host {
+  filter: drop-shadow(0 21px 24px rgb(0 0 0 / 0.28));
+  transform: scale(1.06) rotate(-3deg);
+}
+
+/* Just picked: pops in. */
+.pop {
+  animation: buddy-pop 0.62s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes buddy-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.2) translateY(30%);
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+/* A classic yellow tooltip on hover or keyboard focus. */
+.tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 2px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 2px 6px;
+  font:
+    11px/1.35 Tahoma,
+    Verdana,
+    'Segoe UI',
+    sans-serif;
+  color: #000;
+  background: #ffffe1;
+  border: 1px solid #000;
+  box-shadow: 2px 2px 0 rgb(0 0 0 / 0.25);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.12s,
+    visibility 0s linear 0.12s;
+}
+
+/* Near a side of the screen, it hangs inwards from that side. */
+.buddy[data-side='right'] .tip {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+.buddy[data-side='left'] .tip {
+  left: 0;
+  transform: none;
+}
+
+.buddy:not([data-dragging]):hover .tip,
+.buddy:has(.figure:focus-visible) .tip {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0.45s, 0.45s;
+}
+
+/* A small × to send them home: on hover or focus (always, without hover). */
+.dismiss {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  color: #000;
+  background: #c0c0c0;
+  box-shadow:
+    inset -1px -1px #0a0a0a,
+    inset 1px 1px #fff,
+    inset -2px -2px #808080,
+    inset 2px 2px #dfdfdf;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.dismiss:active {
+  box-shadow:
+    inset -1px -1px #fff,
+    inset 1px 1px #0a0a0a,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #808080;
+}
+
+.dismiss:focus-visible {
+  outline: 1px dotted #000;
+  outline-offset: -5px;
+  opacity: 1;
+}
+
+/* Not while it's being dragged, and not left showing after a mouse click. */
+.buddy:not([data-dragging]):hover .dismiss,
+.buddy:not([data-dragging]):has(:focus-visible) .dismiss {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .buddy:not([data-dragging]) .dismiss {
+    opacity: 0.85;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop {
+    animation: none;
+  }
+
+  .tip,
+  .dismiss {
+    transition: none;
+  }
+
+  .buddy[data-dragging] .host {
+    transform: none;
+  }
+}

@@ -1,0 +1,346 @@
+/*
+ * The about page as a desktop. Phones and portrait tablets: one scrolling
+ * column, the full-width select over the icons, the Urgent window
+ * overlapping its corner, the text below. Split screen (InfoPanel.tsx
+ * SPLIT): no page scroll, the text on the right like an event page's info
+ * column, the icons in a strip down the left edge, the draggable windows in
+ * between. "Hide info" widens the select and glides undragged windows to
+ * the middle.
+ *
+ * Windows sit where CSS puts them until dragged; then Win98Window sets
+ * --x / --y.
+ */
+
+.about {
+  position: relative;
+  padding: 4.5rem 12px 1rem;
+}
+
+@media (min-width: 480px) {
+  .about {
+    padding-inline: 16px;
+  }
+}
+
+.windows {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The desktop icons (win98.module.css draws them). Phones: a row. */
+.icons {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 84px));
+  gap: 4px;
+  margin: 0 0 10px;
+}
+
+/* Phones: the icons lie on the desktop behind the select, in the same spot:
+   the open window covers them (AboutDesktop.tsx makes them inert then);
+   rolled up, its title bar moves down a row, under them; closed, they're
+   simply there. */
+@media not all and (min-width: 768px) and (min-aspect-ratio: 4/5) {
+  .windows {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .icons {
+    position: relative;
+    z-index: 0;
+    grid-area: 1 / 1;
+    align-self: start;
+  }
+
+  .selectWin {
+    grid-area: 1 / 1;
+  }
+
+  .selectWin[data-minimized] {
+    grid-area: 2 / 1;
+  }
+
+  .urgentWin {
+    justify-self: end;
+  }
+}
+
+.selectWin {
+  width: 100%;
+}
+
+.urgentWin {
+  position: relative;
+  z-index: 1;
+  align-self: flex-end;
+  width: min(84%, 300px);
+  margin: -30px 6px 0 0;
+}
+
+/* Nothing to overlap. */
+.icons + .urgentWin {
+  margin-top: 0;
+}
+
+.selectWin[data-minimized] + .urgentWin {
+  margin-top: 14px;
+}
+
+.text {
+  max-width: 34rem;
+  margin: 2.5rem auto 0;
+}
+
+@media (min-width: 768px) and (min-aspect-ratio: 4/5) {
+  .about {
+    --top: 72px;
+    --bottom: 1.5rem;
+    --pad: clamp(16px, 2.6vw, 40px);
+    --gap: clamp(20px, 2.5vw, 44px);
+    --text-w: clamp(290px, 30vw, 28rem);
+    /* Down the left edge: the desktop icons, the buddy under them. */
+    --strip: calc(var(--pad) + 110px);
+    /* The windows' room: from the strip to the text column's gap. */
+    --room: calc(
+      100vw - var(--strip) - var(--pad) - var(--text-w) - var(--gap)
+    );
+    /* Wide enough for the select's two panes side by side (620px inside)
+       wherever the room allows, 940px at most, leaving the Urgent window
+       room to stick out past its right edge. */
+    --sel-w: max(min(var(--room), 640px), min(940px, var(--room) - 110px));
+    --sel-h: min(720px, calc(100dvh - var(--top) - 118px));
+    /* The pair (Urgent hangs 100px below the select) centred in the
+       screen's height once the select is at its full 720px: on a tall
+       screen they don't hug the top while the text is centred. */
+    --sel-t: max(var(--top), (100dvh - var(--sel-h) - 100px) / 2);
+    --urg-w: 288px;
+    --urg-h: 140px;
+    /* How far Urgent sticks out past the select's right edge. */
+    --ovh: clamp(0px, var(--room) - var(--sel-w), 110px);
+    /* The pair, select and Urgent, centred in the room. */
+    --pair: calc(var(--sel-w) + var(--ovh));
+    --sel-l: calc(var(--strip) + (var(--room) - var(--pair)) / 2);
+    position: fixed;
+    inset: 0;
+    padding: 0;
+  }
+
+  /* Info hidden: the room is the whole screen between the strip and as
+     much on the right, so the select widens (up to its 940px) and the pair
+     centres on the screen. */
+  .about[data-info='hidden'] {
+    --room: calc(100vw - 2 * var(--strip));
+  }
+
+  .selectWin {
+    position: fixed;
+    left: var(--x, var(--sel-l));
+    top: var(--y, var(--sel-t));
+    width: var(--sel-w);
+    height: var(--sel-h);
+  }
+
+  /* Overlapping the select's lower right corner, like on the flyer. */
+  .urgentWin {
+    position: fixed;
+    left: var(
+      --x,
+      calc(var(--sel-l) + var(--sel-w) + var(--ovh) - var(--urg-w))
+    );
+    top: var(
+      --y,
+      min(
+        calc(var(--sel-t) + var(--sel-h) - 40px),
+        calc(100dvh - var(--urg-h) - 12px)
+      )
+    );
+    width: var(--urg-w);
+    height: var(--urg-h);
+    margin: 0;
+  }
+
+  /* The info hidden or back (data-info-moving: InfoPanel.tsx): the select
+     widens or narrows, and the windows still where CSS put them glide along,
+     on the event poster's spring. Dragged ones stay put (a dragged select
+     still changes width); one being dragged or maximised moves at once. */
+  @media (prefers-reduced-motion: no-preference) {
+    .about[data-info-moving] .selectWin:not([data-dragging], [data-maximized]) {
+      transition:
+        left 0.75s var(--info-spring),
+        width 0.75s var(--info-spring);
+    }
+
+    .about[data-info-moving] .urgentWin:not([data-dragging]) {
+      transition: left 0.75s var(--info-spring);
+    }
+  }
+
+  /* Right of the column of round display buttons in the bottom-left
+     corner (Header.tsx: 40px wide, 1.25rem in). */
+  .selectWin[data-maximized] {
+    --left: calc(max(1.25rem, env(safe-area-inset-left)) + 40px + 12px);
+    left: var(--left);
+    top: 60px;
+    width: calc(100vw - var(--left) - 12px);
+    height: calc(100dvh - 72px);
+  }
+
+  .selectWin[data-minimized],
+  .urgentWin[data-minimized] {
+    height: auto;
+  }
+
+  /* Top left, like on Windows: one column; two from 1280px. */
+  .icons {
+    position: fixed;
+    top: calc(var(--top) + 4px);
+    left: calc(env(safe-area-inset-left) + 8px);
+    grid-template-columns: 84px;
+    margin: 0;
+  }
+
+  /* The info column, placed like the event page's (EventStage.module.css):
+     a little wider than the text, so focus rings and the scrollbar fit. */
+  .text {
+    position: absolute;
+    top: var(--top);
+    bottom: var(--bottom);
+    right: calc(var(--pad) - 12px);
+    width: calc(var(--text-w) + 24px);
+    max-width: none;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 1.5rem 12px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    /* Long text scrolls in here; soften the cut at both ends. */
+    mask-image: linear-gradient(
+      transparent,
+      #000 1.25rem,
+      #000 calc(100% - 1.25rem),
+      transparent
+    );
+  }
+
+  /* The photo takes the height the column has left: 2:1 at most (from
+     1440×900), flatter on short laptops, never under 72px, at which point
+     the column scrolls. Centred once the photo reaches 2:1. */
+  .textInner {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .photo {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 72px;
+    max-height: calc(var(--text-w) / 2);
+  }
+
+  .photo > img {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+}
+
+/* Room for two columns of icons and the buddy (198px) in the strip; short
+   screens need the two columns, or the icons, the buddy and the column of
+   display buttons in the corner below (buddy.module.css) wouldn't fit. */
+@media (min-width: 1280px) and (min-aspect-ratio: 4/5),
+  (min-width: 768px) and (min-aspect-ratio: 4/5) and (max-height: 751.98px) {
+  .about {
+    --strip: calc(var(--pad) + 160px);
+  }
+
+  .icons {
+    grid-template-columns: repeat(2, 84px);
+  }
+}
+
+/* The Urgent window */
+
+/* A transparency checkerboard, light grey and white. */
+.checker {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-height: 96px;
+  padding: 10px;
+  background: repeating-conic-gradient(#e9e9e9 0 25%, #ffffff 0 50%) 0 0 / 26px
+    26px;
+  box-shadow:
+    inset 1px 1px #808080,
+    inset -1px -1px #ffffff;
+}
+
+/* Touch screens: the whole checkerboard is the button that plays the music
+   (with a mouse, hovering the window does: AboutDesktop.tsx). */
+.raveButton {
+  width: 100%;
+  border: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.raveButton:focus-visible {
+  outline: 1px dotted #000;
+  outline-offset: -5px;
+}
+
+/* The pink highlight block behind the words. It stays put while the music
+   plays. */
+.rave {
+  margin: 0;
+  padding: 3px 10px 1px;
+  background: #ffc6e6;
+}
+
+/* Bubbly glossy pink, blinking like on the flyer. */
+.raveText {
+  display: block;
+  font-family: var(--font-bubbly), 'Comic Sans MS', cursive;
+  font-size: 27px;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: transparent;
+  background: linear-gradient(
+    180deg,
+    #ff8fd2 0%,
+    #ffe3f4 24%,
+    #ff5cc6 40%,
+    #f0179f 70%,
+    #ff6ccd 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-stroke: 0.6px #c0107a;
+  filter: drop-shadow(0 1px 0 rgb(255 255 255 / 0.9))
+    drop-shadow(1px 2px 0 rgb(176 10 110 / 0.35));
+  /* Hard on, hard off: half a second each. */
+  animation: blink 1s steps(1, end) infinite;
+}
+
+/* Paused motion holds it on. */
+:global(html[data-motion='paused']) .raveText {
+  animation: none;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .raveText {
+    animation: none;
+  }
+}

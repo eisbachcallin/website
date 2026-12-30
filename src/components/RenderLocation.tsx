@@ -1,42 +1,35 @@
-import React from 'react'
-import Link from 'next/link'
+import type { LocationInfo } from './event/facts'
+import { ExternalArrow, pill, type } from './type/type'
 
-interface LocationProps {
-  venueName: string
-  address: string
-  city: string
-  mapUrl: string
-}
-
-const RenderLocation: React.FC<LocationProps> = ({
+/**
+ * Venue with a map link. Shown on the event ticket; an MDX file can also place
+ * it in its write-up: `<RenderLocation venueName='…' address='…' city='…' mapUrl='…' />`.
+ */
+export default function RenderLocation({
   venueName,
   address,
   city,
   mapUrl,
-}) => {
+}: LocationInfo) {
   return (
-    <div className='flex flex-col space-y-1 font-mono uppercase '>
-      <div className='group flex space-x-1'>
-        <div>{venueName}</div>
-        <div>
-          <Link
-            href={mapUrl}
-            target='_blank'
-            rel='noopener noreferrer'
-            className='font-sans text-accent group-hover:text-default'
-          >
-            {' '}
-            ↗
-          </Link>
-        </div>
-      </div>
-      <div>
-        <span className='text-accent'>@ </span>
-        {address} <span className='text-accent'> / </span>
-        {city}
-      </div>
+    <div className='not-prose flex items-center justify-between gap-3'>
+      <address className='min-w-0 not-italic'>
+        <span className='block text-[15px] font-semibold leading-snug tracking-tight'>
+          {venueName}
+        </span>
+        <span className={`block leading-snug ${type.meta}`}>
+          {[address, city].filter(Boolean).join(', ')}
+        </span>
+      </address>
+      <a
+        href={mapUrl}
+        target='_blank'
+        rel='noopener noreferrer'
+        className={pill({ size: 'sm' })}
+      >
+        Map
+        <ExternalArrow />
+      </a>
     </div>
   )
 }
-
-export default RenderLocation

@@ -1,171 +1,170 @@
+import DitherBackdrop from '@/components/event/DitherBackdrop'
+import { displayFont } from '@/components/layout/displayFont'
+import { InfoColumn, InfoSplit } from '@/components/layout/InfoPanel'
+import {
+  Actions,
+  Body,
+  Lead,
+  MailIcon,
+  PageHeader,
+  pill,
+  Section,
+  Tagline,
+} from '@/components/type/type'
+import clsx from 'clsx'
 import Image from 'next/image'
-import SplitContainer from '@/components/layout/SplitContainer'
-import Link from 'next/link'
+import styles from './camp.module.css'
 
-// Placeholder shown between CAMP events.
-// The full ticket-redemption page is preserved in `page.event.tsx.bak` —
-// swap it back into `page.tsx` when the next CAMP event is planned.
+type Photo = { src: string; height: number; alt: string }
+
+/** Every photo is 1116px wide; `height` keeps each one's aspect ratio (no layout shift). */
+const PHOTO_WIDTH = 1116
+
+/**
+ * Four runs of three, each run one column on a laptop. The runs are picked
+ * to add up to (almost) the same height, so the columns end together
+ * (camp.module.css relies on it: a run is about 3.01 times its width).
+ */
+const runs: Photo[][] = [
+  [
+    { src: '/camp/1-03.png', height: 1404, alt: 'People dancing in red light' },
+    {
+      src: '/camp/1-02.png',
+      height: 924,
+      alt: 'A hand-painted wooden sign saying “Camp”',
+    },
+    {
+      src: '/camp/1-01.png',
+      height: 1032,
+      alt: 'Glowing embers of a campfire',
+    },
+  ],
+  [
+    {
+      src: '/camp/2-03.png',
+      height: 1092,
+      alt: 'The crowd behind a red-lit metal grid',
+    },
+    {
+      src: '/camp/2-02.png',
+      height: 1560,
+      alt: 'A neon alien head glowing blue',
+    },
+    { src: '/camp/2-01.png', height: 696, alt: 'Tents on a sunny meadow' },
+  ],
+  [
+    { src: '/camp/3-03.png', height: 1554, alt: 'A DJ playing in red light' },
+    {
+      src: '/camp/3-02.png',
+      height: 840,
+      alt: 'An old pool with “kids’ pool” painted on it in German',
+    },
+    {
+      src: '/camp/3-01.png',
+      height: 954,
+      alt: 'Stairs leading down into pink light',
+    },
+  ],
+  [
+    {
+      src: '/camp/4-03.png',
+      height: 774,
+      alt: 'Blurry dancers under blue and purple lights',
+    },
+    {
+      src: '/camp/4-02.png',
+      height: 1884,
+      alt: 'A star-shaped lamp glowing in the dark',
+    },
+    {
+      src: '/camp/4-01.png',
+      height: 702,
+      alt: 'Red lights shining through a metal grid',
+    },
+  ],
+]
+
+/** Two columns of two runs on phones and tablets, four columns of one on a split screen from 1024px. */
+const pairs = [runs.slice(0, 2), runs.slice(2)]
+
+/**
+ * Photos on the left, the info column on the right (InfoPanel.tsx); with the
+ * info hidden the photos grow into the room. Phones: text first, then photos.
+ */
 export default function CampPage() {
   return (
-    <SplitContainer
-      stickyLeft
-      leftSide={
-        <div className='flex flex-col items-start space-y-8'>
-          <div className='flex-1 font-sans text-2xl sm:text-3xl xl:space-y-16'>
-            <div>
-              <span className='sr-only'>Eisbach Callin Camp</span>
-              <h1>CAMP</h1>
-            </div>
-          </div>
-          <div className='w-full flex-1 space-y-4 border border-default p-3'>
-            <p className='font-sans text-2xl text-default sm:text-3xl'>
-              Danke dass ihr alle da wart und bis zum nächsten Mal!
-            </p>
-            <p className='mt-2 font-sans text-default'>
-              Fragen, Feedback, Liebesbriefe? Schreib uns an{' '}
-              <Link
-                className='p-[0.05rem] font-normal text-accent hover:text-black'
-                href='mailto:mail@eisbachcallin.com'
-              >
-                mail@eisbachcallin.com
-              </Link>
-              .
-            </p>
-          </div>
-        </div>
-      }
-      rightSide={
-        <div className='font-sans text-default'>
-          <div className='grid grid-cols-2 gap-2 border-b border-default  p-2 md:grid-cols-4'>
-            <div className='grid gap-2'>
-              <div>
-                <Image
-                  width={800}
-                  height={800}
-                  alt='An underground dance party from Eisbach Callin'
-                  className='h-full max-w-full border border-default object-cover'
-                  src='/camp/1-03.png'
-                />
-              </div>
-              <div>
-                <Image
-                  width={800}
-                  height={800}
-                  alt='An underground dance party from Eisbach Callin'
-                  className='h-full max-w-full border border-default object-cover'
-                  src='/camp/1-02.png'
-                />
-              </div>
-              <div>
-                <Image
-                  width={800}
-                  height={800}
-                  alt='An underground dance party from Eisbach Callin'
-                  className='h-full max-w-full border border-default object-cover'
-                  src='/camp/1-01.png'
-                />
-              </div>
-            </div>
-            <div className='grid gap-2'>
-              <div>
-                <Image
-                  width={800}
-                  height={800}
-                  alt='An underground dance party from Eisbach Callin'
-                  className='h-full max-w-full border border-default object-cover'
-                  src='/camp/2-03.png'
-                />
-              </div>
-              <div>
-                <Image
-                  width={800}
-                  height={800}
-                  alt='An underground dance party from Eisbach Callin'
-                  className='h-full max-w-full border border-default object-cover'
-                  src='/camp/2-02.png'
-                />
-              </div>
-              <div>
-                <Image
-                  width={800}
-                  height={800}
-                  alt='An underground dance party from Eisbach Callin'
-                  className='h-full max-w-full border border-default object-cover'
-                  src='/camp/2-01.png'
-                />
-              </div>
-            </div>
-            <div className='grid gap-2'>
-              <div>
-                <Image
-                  width={800}
-                  height={800}
-                  alt='An underground dance party from Eisbach Callin'
-                  className='h-full max-w-full border border-default object-cover'
-                  src='/camp/3-03.png'
-                />
-              </div>
-              <div>
-                <Image
-                  width={800}
-                  height={800}
-                  alt='An underground dance party from Eisbach Callin'
-                  className='h-full max-w-full border border-default object-cover'
-                  src='/camp/3-02.png'
-                />
-              </div>
-              <div>
-                <Image
-                  width={800}
-                  height={800}
-                  alt='An underground dance party from Eisbach Callin'
-                  className='h-full max-w-full border border-default object-cover'
-                  src='/camp/3-01.png'
-                />
-              </div>
-            </div>
-            <div className='grid gap-2'>
-              <div>
-                <Image
-                  width={800}
-                  height={800}
-                  alt='An underground dance party from Eisbach Callin'
-                  className='h-full max-w-full border border-default object-cover'
-                  src='/camp/4-03.png'
-                />
-              </div>
-              <div>
-                <Image
-                  width={800}
-                  height={800}
-                  alt='An underground dance party from Eisbach Callin'
-                  className='h-full max-w-full border border-default object-cover'
-                  src='/camp/4-02.png'
-                />
-              </div>
-              <div>
-                <Image
-                  width={800}
-                  height={800}
-                  alt='An underground dance party from Eisbach Callin'
-                  className='h-full max-w-full border border-default object-cover'
-                  src='/camp/4-01.png'
-                />
-              </div>
-            </div>
-          </div>
+    <InfoSplit
+      storageKey='ec-camp-info'
+      infoId='camp-info'
+      className={clsx(
+        styles.camp,
+        // The title's face (and its preload, this page only).
+        displayFont.variable,
+        // Split screen: no footer (the text column would cover it); from
+        // 1024px the photos fit one screen, so no page scroll either.
+        '[@media(min-width:768px)_and_(min-aspect-ratio:4/5)]:[body:has(&)_footer]:hidden [@media(min-width:1024px)_and_(min-aspect-ratio:4/5)]:[html:has(&)]:overflow-hidden',
+      )}
+    >
+      <DitherBackdrop />
 
-          <div className='p-2 text-xl font-normal text-default sm:text-2xl'>
-            <div className='flex max-w-4xl flex-col space-y-2 sm:flex-row sm:items-start sm:gap-4 sm:space-y-0'>
-              <div className='space-y-4 self-center'>
-                <p className='bg-invert p-[0.05rem] text-invert'>
-                  Bis zum nächsten Mal.
-                </p>
-              </div>
-            </div>
-          </div>
+      <InfoColumn className={styles.text}>
+        <div className={styles.textInner}>
+          <PageHeader
+            eyebrow='17–18 Jul 2026 · Invite only'
+            // The name stays on one line: "Eisbach Callin / Camp".
+            title={'Eisbach\u00a0Callin Camp'}
+          />
+
+          <Lead>
+            Thanks for being there,{' '}
+            <span className='whitespace-nowrap'>all of you!</span>
+          </Lead>
+
+          <Section label='Write to us'>
+            <Body>
+              Questions, feedback, love letters? We’d love to hear them.
+            </Body>
+            <Actions>
+              <a
+                href='mailto:mail@eisbachcallin.com'
+                className={pill({ tone: 'solid' })}
+              >
+                <MailIcon />
+                mail@eisbachcallin.com
+              </a>
+            </Actions>
+          </Section>
+
+          <Tagline className='mt-5'>Until next time.</Tagline>
         </div>
-      }
-    />
+      </InfoColumn>
+
+      <div className={styles.photos}>
+        {pairs.map((pair, p) => (
+          <div key={p} className={styles.pair}>
+            {pair.map((run, r) => (
+              <div key={r} className={styles.run}>
+                {run.map((photo) => (
+                  <Image
+                    key={photo.src}
+                    src={photo.src}
+                    alt={photo.alt}
+                    width={PHOTO_WIDTH}
+                    height={photo.height}
+                    // From 1024px one of four columns, capped by the height
+                    // (camp.module.css) and by the width with the text
+                    // hidden; one of two columns below.
+                    sizes='(min-width: 1024px) and (min-aspect-ratio: 4/5) min(33.2vh - 40px, 25vw - 47px), (min-width: 768px) and (min-aspect-ratio: 4/5) calc(50vw - 82px), calc(50vw - 22px)'
+                    // On a laptop they're all on the first screen.
+                    loading='eager'
+                    className={styles.photo}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </InfoSplit>
   )
 }
