@@ -22,7 +22,10 @@ export interface Resident {
   role: string
   /** Three or four playful stats, 0–10. */
   stats: ResidentStat[]
+  /** Read out to screen readers; shown in `script` when one is set. */
   description: string
+  /** Show the description in an alien script instead of English. */
+  script?: 'cuneiform'
   links?: ResidentLink[]
 }
 
@@ -103,7 +106,7 @@ const residents: Resident[] = [
     stats: [
       { label: 'FLOW', value: 10 },
       { label: 'LYRICS', value: 10 },
-      { label: 'STAMINA', value: 9 },
+      { label: 'STAMINA', value: 10 },
     ],
     description:
       'MC Treasure Irie is a DJ, lead singer, and MC. He exclusively sings his own songs and lyrics, which revolve around social criticism, politricks, and life’s controversies. MC Treasure Irie originally comes from Ecuador and can now look back on a 20-year stage career. The word acrobat started with a hip-hop band in his hometown of Memmingen. After various reggae bands and sound projects in dub, hip-hop & drum’n’bass, MC Treasure Irie has been active on the mic for the Dandelion Soundsystem for over 10 years, as well as with Eisbach Callin’, Siren Sisters, at Rootsbase/Fusion Festival, and the Siko Munich. He writes his lyrics in English, patois slang, as well as in German.',
@@ -122,10 +125,9 @@ const residents: Resident[] = [
       { label: 'VITAMINS', value: 10 },
       { label: 'GROOVE', value: 9 },
       { label: 'MYSTERY', value: 8 },
-      { label: 'IRONY', value: 7 },
     ],
     description:
-      'Sweet, full of vitamins and somehow mysterious: The live sets of Munich DJ Weiky are as exotic and intoxicating as the fruit. It’s no secret; just take one part each of Techno, Tech House and Minimal Techno, mix it with a pinch of humor and self-irony and the result is a dish that makes you dance until dawn: Weiky.',
+      'Sweet, full of vitamins and somehow mysterious: The live sets of Munich DJ Weiky are as exotic and intoxicating as the fruit. It’s no secret; just take one part each of Techno, Tech House and Minimal Techno, mix it with a pinch of humor and the result is a dish that makes you dance until dawn: Weiky.',
     links: [
       {
         url: 'https://www.mixcloud.com/Weiky/',
@@ -139,11 +141,11 @@ const residents: Resident[] = [
     role: 'Visualist',
     stats: [
       { label: 'COLOUR', value: 10 },
-      { label: 'CHUTZPAH', value: 9 },
+      { label: 'BEAM', value: 9 },
       { label: 'GLITCH', value: 9 },
     ],
-    description:
-      'Munich-based visualist Visionär casts a colorful universe on the wall, a flowing journey through music using a mix of inputs. Whether street scenes, distorted beyond recognition in an ecstatic rush of color or shining pale behind a filter; whether Soviet cartoons, Hungarian Magarin advertisements, or Murnau’s Nosferatu: with an attitude between love of detail and chutzpah, everything is shredded, reassembled, clothed and sent onto the stage. Basically, whatever is at hand can be blasted through the digital ether and into the audience’s optic nerves. So even the audience itself, a half-empty beer bottle, yesterday’s newspaper or just the way to the bakery can morph into a flashing blazing inferno of shapes and colors.',
+    description: 'Cool visuals from outer space.',
+    script: 'cuneiform',
   },
   {
     id: 'datboi',
@@ -153,9 +155,10 @@ const residents: Resident[] = [
       { label: 'STEALTH', value: 10 },
       { label: 'FLYERS', value: 10 },
       { label: 'SIGHTINGS', value: 1 },
+      { label: 'BRAINCELLS', value: 2 },
     ],
     description:
-      'Nobody has seen 6099x at a party. Everybody has seen their work: every flyer, every poster, every glitch on this site came out of that hood.',
+      'Nobody has seen 6099x at a party. Everybody has seen their work.',
     links: [{ url: '/', platform: 'All flyers' }],
   },
 ]

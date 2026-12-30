@@ -1,6 +1,6 @@
 import type { Resident } from '@/config/residents'
 import clsx from 'clsx'
-import { LinkChips, NameArt, StatBars, pad2 } from './parts'
+import { Bio, LinkChips, NameArt, StatBars, pad2 } from './parts'
 import styles from './select.module.css'
 
 /**
@@ -102,9 +102,7 @@ export default function ResidentList({
                     </span>
                   </p>
                   <StatBars stats={resident.stats} animate={false} />
-                  <p className='font-sans text-[14px] leading-relaxed text-white/90'>
-                    {resident.description}
-                  </p>
+                  <Bio resident={resident} />
                   <div className='mt-auto'>
                     <LinkChips links={resident.links} />
                   </div>

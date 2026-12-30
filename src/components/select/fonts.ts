@@ -1,4 +1,5 @@
 import { Chewy, Orbitron } from 'next/font/google'
+import localFont from 'next/font/local'
 
 /**
  * The select's own type, after the 10-10-25 flyer (public/2025-10-10.jpeg).
@@ -25,5 +26,21 @@ const bubbly = Chewy({
   preload: false,
 })
 
-/** Both as CSS variables, for the element that holds the windows. */
-export const selectFonts = [techno.variable, bubbly.variable].join(' ')
+/**
+ * Visionaer's alien bio: Noto Sans Cuneiform (OFL), cut down to the 26 signs
+ * that `parts.tsx` maps a–z onto, so it weighs 6 KB.
+ */
+const cuneiform = localFont({
+  src: './cuneiform.woff2',
+  variable: '--font-cuneiform',
+  display: 'block',
+  fallback: ['Noto Sans Cuneiform', 'Segoe UI Historic'],
+  preload: false,
+})
+
+/** All as CSS variables, for the element that holds the windows. */
+export const selectFonts = [
+  techno.variable,
+  bubbly.variable,
+  cuneiform.variable,
+].join(' ')

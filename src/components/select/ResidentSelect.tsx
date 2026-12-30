@@ -20,7 +20,7 @@ import {
   type KeyboardEvent,
 } from 'react'
 import win from './desktop/win98.module.css'
-import { LinkChips, NameArt, PixelArrow, StatBars, pad2 } from './parts'
+import { Bio, LinkChips, NameArt, PixelArrow, StatBars, pad2 } from './parts'
 import { nameFontsReady } from './nameStyles'
 import ResidentList from './ResidentList'
 import styles from './select.module.css'
@@ -611,9 +611,7 @@ export default function ResidentSelect({
                   'rounded-sm pr-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white',
                 )}
               >
-                <p className='font-sans text-[14px] leading-relaxed text-white/90'>
-                  {resident.description}
-                </p>
+                <Bio resident={resident} />
               </div>
               <div className='shrink-0'>
                 <LinkChips links={resident.links} />

@@ -1,4 +1,4 @@
-import type { ResidentLink, ResidentStat } from '@/config/residents'
+import type { Resident, ResidentLink, ResidentStat } from '@/config/residents'
 import clsx from 'clsx'
 import Link from 'next/link'
 import type { CSSProperties } from 'react'
@@ -72,6 +72,41 @@ export function StatBars({
         </div>
       ))}
     </dl>
+  )
+}
+
+/** Cuneiform signs standing in for a–z (in the font subset in `fonts.ts`). */
+const CUNEIFORM = [
+  0x12000, 0x12040, 0x12157, 0x12055, 0x1208a, 0x1227a, 0x120b5, 0x12129,
+  0x1213f, 0x12100, 0x121a0, 0x121f7, 0x12220, 0x1223e, 0x1202d, 0x1204d,
+  0x121aa, 0x1228f, 0x12293, 0x122eb, 0x1230b, 0x1222c, 0x12038, 0x1235d,
+  0x12079, 0x1236a,
+]
+
+const toCuneiform = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z ]/g, '')
+    .replace(/[a-z]/g, (c) =>
+      String.fromCodePoint(CUNEIFORM[c.charCodeAt(0) - 97]),
+    )
+
+/** The resident's bio; in alien script for some, with English for screen readers. */
+export function Bio({ resident }: { resident: Resident }) {
+  if (resident.script === 'cuneiform') {
+    return (
+      <p className='text-[22px] leading-normal text-white/90 [word-spacing:0.3em]'>
+        <span aria-hidden className='font-[family-name:var(--font-cuneiform)]'>
+          {toCuneiform(resident.description)}
+        </span>
+        <span className='sr-only'>{resident.description}</span>
+      </p>
+    )
+  }
+  return (
+    <p className='font-sans text-[14px] leading-relaxed text-white/90'>
+      {resident.description}
+    </p>
   )
 }
 
